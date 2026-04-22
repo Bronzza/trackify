@@ -37,6 +37,15 @@ CREATE TABLE OrganizationUserMapping
     FOREIGN KEY (user_id) REFERENCES User (user_id)
 )
 ;
+CREATE TABLE OrganizationInvite (
+    invite_id       INT PRIMARY KEY AUTO_INCREMENT,
+    organization_id INT NOT NULL,
+    email           VARCHAR(255) NOT NULL,
+    token           VARCHAR(255) NOT NULL UNIQUE,
+    role            ENUM('ADMIN', 'MEMBER') DEFAULT 'MEMBER',
+    expires_at      TIMESTAMP,
+    FOREIGN KEY (organization_id) REFERENCES Organization(organization_id)
+);
 -- ================================
 -- Account
 -- ================================
