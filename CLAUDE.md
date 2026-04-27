@@ -58,3 +58,8 @@ Always throw the appropriate subtype rather than returning error strings.
 ### Schema Migrations
 
 Add new migrations as `V{N}__Description.sql` in `src/main/resources/db/migration/`. Never modify existing migration files. All business tables use `created_by` / `updated_by` (FK to `user_id`) and `created_at` / `updated_at` audit columns.
+
+<!-- SPECKIT START -->
+For additional context about technologies to be used, project structure,
+shell commands, and other important information, read the current plan
+<!-- SPECKIT END -->

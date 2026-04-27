@@ -1,0 +1,22 @@
+## -- /speckit.plan
+
+We are implementing an API-only backend for an expense tracking system based on the approved specification.
+
+The system is built using Spring Boot with a layered architecture (controller → service → repository), JWT-based stateless authentication, MySQL as the database, and Flyway for schema migrations. The database schema is already defined and includes entities such as User, Organization, OrganizationUserMapping, Account, Transaction, Category, Tag, Budget, and Goal.
+
+The plan should outline how to implement the system incrementally, starting from authentication and user management, then moving to organization and membership handling, and finally core financial features like accounts, transactions, categories, and reporting.
+
+Key architectural expectations:
+- All business logic must reside in the service layer
+- Security is handled via Spring Security with JWT filter
+- All data must be scoped by organization, provided per request
+- Role-based access is enforced using organization-level roles (OWNER, ADMIN, MEMBER)
+
+The plan should:
+- Break down implementation into logical phases or milestones
+- Define dependencies between components (e.g., transactions depend on accounts, accounts depend on organizations)
+- Highlight required services, repositories, and controllers per feature
+- Identify critical validation and access control points
+- Include testing strategy for core flows
+
+Avoid low-level implementation details. Focus on structure, sequencing, and responsibilities.
