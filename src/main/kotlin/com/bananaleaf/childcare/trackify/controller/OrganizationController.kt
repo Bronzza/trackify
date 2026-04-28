@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.controller
 
+import com.bananaleaf.childcare.trackify.exception.AuthenticationException
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.organization.CreateOrganizationRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.organization.MemberResponseDTO
@@ -7,6 +8,7 @@ import com.bananaleaf.childcare.trackify.model.dto.organization.OrganizationResp
 import com.bananaleaf.childcare.trackify.model.dto.organization.UpdateOrganizationRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.organization.UpdateRoleRequestDTO
 import com.bananaleaf.childcare.trackify.model.entity.OrganizationRole
+import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.repository.UserRepository
 import com.bananaleaf.childcare.trackify.service.OrganizationContextHolder
 import com.bananaleaf.childcare.trackify.service.OrganizationService
@@ -32,94 +34,70 @@ class OrganizationController(
     private val userRepository: UserRepository
 ) {
 
-    // POST /api/organizations — create a SHARED org
     @PostMapping
     fun createOrganization(
         @Valid @RequestBody request: CreateOrganizationRequestDTO,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<OrganizationResponseDTO> {
-        val currentUser = userRepository.findByEmail(userDetails.username)
-            .orElseThrow { RuntimeException("Authenticated user not found") }
-        val org = organizationService.createSharedOrganization(request.name, currentUser)
+        val org = organizationService.createSharedOrganization(request.name, currentUser(userDetails))
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(OrganizationResponseDTO(id = org.id!!, name = org.name, type = org.type, role = OrganizationRole.OWNER.name))
     }
 
-    // GET /api/organizations — list all orgs for current user
     @GetMapping
     fun getOrganizations(
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<List<OrganizationResponseDTO>> {
-        val currentUser = userRepository.findByEmail(userDetails.username)
-            .orElseThrow { RuntimeException("Authenticated user not found") }
-        val orgs = organizationService.getUserOrganizationsWithRole(currentUser).map {
+        val orgs = organizationService.getUserOrganizationsWithRole(currentUser(userDetails)).map {
             OrganizationResponseDTO(id = it.organization.id!!, name = it.organization.name, type = it.organization.type, role = it.role.name)
         }
         return ResponseEntity.ok(orgs)
     }
 
-    // GET /api/organizations/{id} — get org detail (user must be member)
     @GetMapping("/{id}")
     fun getOrganization(
         @PathVariable id: Long,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<OrganizationResponseDTO> {
-        val currentUser = userRepository.findByEmail(userDetails.username)
-            .orElseThrow { RuntimeException("Authenticated user not found") }
-        val org = organizationService.getOrganizationById(id, currentUser)
+        val org = organizationService.getOrganizationById(id, currentUser(userDetails))
         return ResponseEntity.ok(OrganizationResponseDTO(id = org.id!!, name = org.name, type = org.type))
     }
 
-    // PUT /api/organizations/current — update org name (reads org from X-Organization-Id header)
     @PutMapping("/current")
     fun updateOrganization(
         @Valid @RequestBody request: UpdateOrganizationRequestDTO,
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<OrganizationResponseDTO> {
-        val currentUser = userRepository.findByEmail(userDetails.username)
-            .orElseThrow { RuntimeException("Authenticated user not found") }
-        val org = organizationContextHolder.resolve(httpRequest, currentUser)
-        val updated = organizationService.updateOrganization(org.id!!, request.name, currentUser)
+        val user = currentUser(userDetails)
+        val org = organizationContextHolder.resolve(httpRequest, user)
+        val updated = organizationService.updateOrganization(org.id!!, request.name, user)
         return ResponseEntity.ok(OrganizationResponseDTO(id = updated.id!!, name = updated.name, type = updated.type))
     }
 
-    // GET /api/organizations/members — list members (reads org from X-Organization-Id header)
     @GetMapping("/members")
     fun getMembers(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<List<MemberResponseDTO>> {
-        val currentUser = userRepository.findByEmail(userDetails.username)
-            .orElseThrow { RuntimeException("Authenticated user not found") }
-        val org = organizationContextHolder.resolve(httpRequest, currentUser)
-        val members = organizationService.getMembers(org.id!!, currentUser).map {
-            MemberResponseDTO(
-                userId = it.user.id!!,
-                displayName = it.user.displayName,
-                email = it.user.email,
-                role = it.role.name,
-                joinedAt = it.joinedAt
-            )
-        }
+        val user = currentUser(userDetails)
+        val org = organizationContextHolder.resolve(httpRequest, user)
+        val members = organizationService.getMembers(org.id!!, user).map { it.toMemberResponseDTO() }
         return ResponseEntity.ok(members)
     }
 
-    // DELETE /api/organizations/members/{userId} — remove member (reads org from X-Organization-Id header)
     @DeleteMapping("/members/{userId}")
     fun removeMember(
         @PathVariable userId: Long,
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<Void> {
-        val currentUser = userRepository.findByEmail(userDetails.username)
-            .orElseThrow { RuntimeException("Authenticated user not found") }
-        val org = organizationContextHolder.resolve(httpRequest, currentUser)
-        organizationService.removeMember(org.id!!, userId, currentUser)
+        val user = currentUser(userDetails)
+        val org = organizationContextHolder.resolve(httpRequest, user)
+        organizationService.removeMember(org.id!!, userId, user)
         return ResponseEntity.noContent().build()
     }
 
-    // PUT /api/organizations/{id}/members/{userId}/role — update member role
     @PutMapping("/{id}/members/{userId}/role")
     fun updateMemberRole(
         @PathVariable id: Long,
@@ -127,17 +105,20 @@ class OrganizationController(
         @Valid @RequestBody request: UpdateRoleRequestDTO,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<MemberResponseDTO> {
-        val currentUser = userRepository.findByEmail(userDetails.username)
-            .orElseThrow { RuntimeException("Authenticated user not found") }
-        val mapping = organizationService.updateMemberRole(id, userId, request.role, currentUser)
-        return ResponseEntity.ok(
-            MemberResponseDTO(
-                userId = mapping.user.id!!,
-                displayName = mapping.user.displayName,
-                email = mapping.user.email,
-                role = mapping.role.name,
-                joinedAt = mapping.joinedAt
-            )
-        )
+        val mapping = organizationService.updateMemberRole(id, userId, request.role, currentUser(userDetails))
+        return ResponseEntity.ok(mapping.toMemberResponseDTO())
     }
+
+    private fun currentUser(userDetails: CustomUserDetails): User =
+        userRepository.findByEmail(userDetails.username)
+            .orElseThrow { AuthenticationException("Authenticated user not found") }
+
+    private fun com.bananaleaf.childcare.trackify.model.entity.OrganizationUserMapping.toMemberResponseDTO() =
+        MemberResponseDTO(
+            userId = user.id!!,
+            displayName = user.displayName,
+            email = user.email,
+            role = role.name,
+            joinedAt = joinedAt
+        )
 }
