@@ -1,0 +1,12 @@
+1. Organization endpoints became inconsistent
+You mixed:
+
+/organizations/{id}
+/organizations/current
+/organizations/members
+
+Recommended: header-based (you already use it everywhere)
+
+how should be:
+PUT /organizations
+GET /organizations/members

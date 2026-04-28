@@ -62,4 +62,5 @@ Add new migrations as `V{N}__Description.sql` in `src/main/resources/db/migratio
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
+at `specs/004-expense-tracker-api/plan.md`
 <!-- SPECKIT END -->

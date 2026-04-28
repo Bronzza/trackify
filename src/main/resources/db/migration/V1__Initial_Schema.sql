@@ -44,6 +44,7 @@ CREATE TABLE OrganizationInvite (
     token           VARCHAR(255) NOT NULL UNIQUE,
     role            ENUM('ADMIN', 'MEMBER') DEFAULT 'MEMBER',
     expires_at      TIMESTAMP,
+    CONSTRAINT uq_invite_org_email UNIQUE (organization_id, email),
     FOREIGN KEY (organization_id) REFERENCES Organization(organization_id)
 );
 -- ================================
@@ -79,7 +80,7 @@ CREATE TABLE Category
     updated_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     created_by         INT       DEFAULT NULL,
     updated_by         INT       DEFAULT NULL,
-
+    CONSTRAINT uq_category_org_name_parent UNIQUE (organization_id, name, parent_category_id),
     FOREIGN KEY (organization_id) REFERENCES Organization (organization_id), -- CHANGED
     FOREIGN KEY (parent_category_id) REFERENCES Category (category_id),
     FOREIGN KEY (created_by) REFERENCES User (user_id),
@@ -150,7 +151,7 @@ CREATE TABLE Tag
     updated_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     created_by          INT       DEFAULT NULL,
     updated_by          INT       DEFAULT NULL,
-
+    CONSTRAINT uq_tag_org_name UNIQUE (organization_id, name),
     FOREIGN KEY (organization_id) REFERENCES Organization (organization_id)
 );
 
@@ -188,9 +189,6 @@ CREATE TABLE Budget
     FOREIGN KEY (updated_by) REFERENCES User (user_id)
 )
 ;
--- ================================
--- Goal
--- ================================
 -- ================================
 -- Goal
 -- ================================
