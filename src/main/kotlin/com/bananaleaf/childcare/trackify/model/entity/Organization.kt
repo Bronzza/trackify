@@ -1,7 +1,10 @@
 package com.bananaleaf.childcare.trackify.model.entity
 
+import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
@@ -22,6 +25,10 @@ class Organization(
 
     @Column(nullable = false)
     var name: String,
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    var type: OrganizationType = OrganizationType.SHARED,
 
     @Column(name = "created_at", updatable = false, insertable = false)
     var createdAt: Timestamp? = null,

@@ -1,8 +1,9 @@
 package com.bananaleaf.childcare.trackify.service.utils
 
 import io.jsonwebtoken.Jwts
-import io.jsonwebtoken.SignatureAlgorithm
+import io.jsonwebtoken.io.Decoders
 import io.jsonwebtoken.security.Keys
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.security.core.userdetails.UserDetails
 import org.springframework.stereotype.Component
 import java.util.*
@@ -10,8 +11,13 @@ import java.util.*
 @Component
 class JwtUtil {
 
-    private val secretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256) // secure key
-    private val expirationMs = 3600000 // 1 hour
+    @Value("\${app.jwt.secret}")
+    private lateinit var secretKeyBase64: String
+
+    @Value("\${app.jwt.expiration-ms}")
+    private var expirationMs: Long = 3600000
+
+    private val secretKey get() = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secretKeyBase64))
 
     fun generateToken(username: String): String {
         val now = Date()
@@ -25,14 +31,13 @@ class JwtUtil {
             .compact()
     }
 
-
     fun extractUsername(token: String): String =
         Jwts.parserBuilder().setSigningKey(secretKey).build()
             .parseClaimsJws(token).body.subject
 
     fun validateToken(token: String, userDetails: UserDetails): Boolean {
         val username = extractUsername(token)
-        return (username == userDetails.username && !isTokenExpired(token))
+        return username == userDetails.username && !isTokenExpired(token)
     }
 
     private fun isTokenExpired(token: String): Boolean {
