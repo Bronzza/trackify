@@ -1,9 +1,11 @@
 {
-  "outputStyle": "Explanatory",
-  "spinnerTipsEnabled": true,
   "permissions": {
     "allow": [
-      "PowerShell(& \".specify/extensions/git/scripts/powershell/create-new-feature.ps1\" -Json -ShortName \"expense-tracker-api\" \"We are building an API-only backend service for an expense tracking application that enables users to manage both expenses and incomes\")"
+      "PowerShell(& \".specify/extensions/git/scripts/powershell/create-new-feature.ps1\" -Json -ShortName \"expense-tracker-api\" \"We are building an API-only backend service for an expense tracking application that enables users to manage both expenses and incomes\")",
+      "Bash(powershell.exe *)",
+      "Bash(./gradlew build *)"
     ]
-  }
+  },
+  "outputStyle": "Explanatory",
+  "spinnerTipsEnabled": true
 }
