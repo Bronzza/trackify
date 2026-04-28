@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.service.utils
 
+import io.jsonwebtoken.JwtException
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.io.Decoders
 import io.jsonwebtoken.security.Keys
@@ -36,8 +37,12 @@ class JwtUtil {
             .parseClaimsJws(token).body.subject
 
     fun validateToken(token: String, userDetails: UserDetails): Boolean {
-        val username = extractUsername(token)
-        return username == userDetails.username && !isTokenExpired(token)
+        return try {
+            val username = extractUsername(token)
+            username == userDetails.username && !isTokenExpired(token)
+        } catch (e: JwtException) {
+            false
+        }
     }
 
     private fun isTokenExpired(token: String): Boolean {

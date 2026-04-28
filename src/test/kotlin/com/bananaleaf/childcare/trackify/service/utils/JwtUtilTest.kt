@@ -27,12 +27,6 @@ class JwtUtilTest {
     }
 
     @Test
-    fun `generateToken encodes the username as the JWT subject`() {
-        val token = jwtUtil.generateToken("alice@example.com")
-        assertThat(jwtUtil.extractUsername(token)).isEqualTo("alice@example.com")
-    }
-
-    @Test
     fun `extractUsername roundtrips correctly for any username`() {
         val email = "roundtrip@example.com"
         assertThat(jwtUtil.extractUsername(jwtUtil.generateToken(email))).isEqualTo(email)
@@ -49,6 +43,14 @@ class JwtUtilTest {
     fun `validateToken returns false when username does not match`() {
         val token = jwtUtil.generateToken("alice@example.com")
         val userDetails = User("bob@example.com", "password", emptyList())
+        assertThat(jwtUtil.validateToken(token, userDetails)).isFalse()
+    }
+
+    @Test
+    fun `validateToken returns false when token is expired`() {
+        ReflectionTestUtils.setField(jwtUtil, "expirationMs", -1L)
+        val token = jwtUtil.generateToken("alice@example.com")
+        val userDetails = User("alice@example.com", "password", emptyList())
         assertThat(jwtUtil.validateToken(token, userDetails)).isFalse()
     }
 }

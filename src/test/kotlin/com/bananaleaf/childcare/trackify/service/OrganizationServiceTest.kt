@@ -100,6 +100,7 @@ class OrganizationServiceTest {
 
         assertThat(result.role).isEqualTo(OrganizationRole.MEMBER)
         assertThat(result.user).isEqualTo(user)
+        assertThat(result.organization).isEqualTo(org)
     }
 
     @Test
