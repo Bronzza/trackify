@@ -1,0 +1,84 @@
+Implement default category seeding for PERSONAL organizations (private household use case).
+
+Context:
+- Phase 5 (Categories & Tags)
+- We already have Category entity, CategoryType (INCOME, EXPENSE), and CategoryService with seedDefaultCategories(org, createdBy)
+- Personal organization is created during registration (AuthController → OrganizationService.createOrganizationWithOwner)
+
+Goal:
+Automatically create a predefined set of categories (max depth = 2: category → subcategory) when a PERSONAL organization is created.
+
+Requirements:
+
+1. Update CategoryService.seedDefaultCategories(org, createdBy):
+   - Fully implement seeding logic (replace stub)
+   - Create categories ONLY if none exist for the organization (idempotent)
+   - Structure: max 2 levels (parent + children)
+   - Persist using CategoryRepository
+
+2. Category structure:
+
+INCOME:
+- Salary
+  - Base Salary
+  - Bonus
+- Freelance
+- Investment
+  - Dividends
+  - Interest
+  - Capital Gains
+- Other Income
+
+EXPENSE:
+- Housing
+  - Rent
+  - Utilities
+  - Maintenance
+- Food & Groceries
+  - Groceries
+  - Dining Out
+- Transport
+  - Fuel
+  - Public Transport
+  - Taxi
+- Healthcare
+  - Doctor
+  - Medicine
+- Entertainment
+  - Movies
+  - Subscriptions
+- Education
+- Shopping
+  - Clothes
+  - Electronics
+- Other Expense
+
+3. Implementation details:
+   - All categories must:
+     - belong to the organization
+     - have correct CategoryType
+     - have parentCategory = null for top-level
+     - set createdBy
+   - Subcategories must:
+     - reference parentCategory
+     - have same type as parent
+   - Use batching or efficient saves if possible
+
+4. Integration:
+   - Ensure OrganizationService.createOrganizationWithOwner(...) calls seedDefaultCategories(...)
+   - Applies to PERSONAL organizations created during registration
+
+5. Validation:
+   - No duplicate category names within the same organization
+   - Safe to call multiple times (no duplicates created)
+
+6. Do NOT:
+   - Modify DB schema
+   - Introduce deeper nesting than 2 levels
+   - Break existing Phase 2 behavior
+
+Acceptance criteria:
+- After registration, GET /api/categories returns full tree
+- Categories are grouped correctly under INCOME and EXPENSE
+- Subcategories appear nested under parents
+- Re-running seed does not create duplicates

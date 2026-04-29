@@ -1,0 +1,14 @@
+Execute Phase 5 tasks T027–T028 from specs/004-expense-tracker-api/tasks.md.
+
+Scope:
+- T027: Expand CategoryRepository with all required query methods
+- T028: Implement TagService (create, list, delete)
+
+Requirements:
+- Follow existing exception handling (ConflictException, NotFoundException, AuthorizationException)
+- Enforce organization-scoped validation using OrganizationContextHolder
+- Ensure uniqueness checks via repository methods
+- Keep business logic in service layer (no controller logic)
+- Code must compile and integrate with existing Category and Tag entities
+
+Work step-by-step and explain only key decisions.

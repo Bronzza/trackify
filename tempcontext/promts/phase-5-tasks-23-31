@@ -1,0 +1,14 @@
+Execute Phase 5 (Categories & Tags — US5) from specs/004-expense-tracker-api/tasks.md.
+
+Scope:
+- Complete tasks T023 → T031 respecting dependencies and parallel groups
+- Follow spec.md, data-model.md, and contracts/
+
+Requirements:
+- Keep controllers thin; business logic in services
+- Enforce org-scoped uniqueness and validation rules
+- Implement category tree structure and parent-child validation
+- Ensure all endpoints match contracts and use X-Organization-Id
+- Code must compile and integrate with existing modules
+
+Work step-by-step and explain only key decisions.

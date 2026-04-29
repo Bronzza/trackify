@@ -1,0 +1,34 @@
+Generate functional (integration) tests for the following controllers:
+- AuthController
+- OrganizationController
+- UserController
+
+Requirements:
+- Use Spring Boot testing framework
+- Use @SpringBootTest with MockMvc (or explain choice if different)
+- Tests should call real HTTP endpoints (no direct method calls)
+- Cover main flows:
+  - Successful registration
+  - Registration with existing email (conflict)
+  - Successful login
+  - Login with invalid credentials
+  - Creating organization
+  - Getting organizations list
+  - Getting current user (/api/users/me)
+
+Validation:
+- Verify HTTP status codes
+- Verify response body content (JSON)
+- Verify basic security behavior (authenticated vs unauthenticated)
+
+Mocking:
+- Do NOT mock controllers or services
+- You may mock external dependencies if needed (e.g. JWT or DB if required)
+- Prefer realistic setup using in-memory DB (H2)
+
+Other:
+- Use Kotlin
+- Use clear test naming (given/when/then style)
+- Keep tests readable and maintainable
+
+Explain any important decisions briefly.

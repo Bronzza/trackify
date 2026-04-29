@@ -44,7 +44,6 @@ CREATE TABLE OrganizationInvite (
     token           VARCHAR(255) NOT NULL UNIQUE,
     role            ENUM('ADMIN', 'MEMBER') DEFAULT 'MEMBER',
     expires_at      TIMESTAMP,
-    CONSTRAINT uq_invite_org_email UNIQUE (organization_id, email),
     FOREIGN KEY (organization_id) REFERENCES Organization(organization_id)
 );
 -- ================================
