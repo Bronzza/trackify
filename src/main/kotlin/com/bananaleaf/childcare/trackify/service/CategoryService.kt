@@ -1,5 +1,8 @@
 package com.bananaleaf.childcare.trackify.service
 
+import com.bananaleaf.childcare.trackify.constants.CategoryDef
+import com.bananaleaf.childcare.trackify.constants.CategorySeeds
+import com.bananaleaf.childcare.trackify.constants.ErrorMessages
 import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.ConflictException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
@@ -25,6 +28,11 @@ class CategoryService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    companion object {
+        private const val CATEGORY_NOT_FOUND = "Category not found"
+        private const val PARENT_NOT_FOUND = "Parent category not found in this organization"
+    }
+
     fun createCategory(
         orgId: Long,
         name: String,
@@ -37,7 +45,7 @@ class CategoryService(
             throw ConflictException("A category named '$name' already exists in this organization")
         }
         val org = organizationRepository.findById(orgId)
-            .orElseThrow { NotFoundException("Organization not found") }
+            .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
         val parent = resolveParent(orgId, parentCategoryId, type)
         val now = LocalDateTime.now()
         return categoryRepository.save(
@@ -66,7 +74,7 @@ class CategoryService(
     fun getCategoryById(orgId: Long, id: Long, currentUser: User): Category {
         requireMembership(orgId, currentUser)
         return categoryRepository.findByOrganizationIdAndId(orgId, id)
-            .orElseThrow { NotFoundException("Category not found") }
+            .orElseThrow { NotFoundException(CATEGORY_NOT_FOUND) }
     }
 
     fun updateCategory(
@@ -78,7 +86,7 @@ class CategoryService(
     ): Category {
         requireMembership(orgId, currentUser)
         val category = categoryRepository.findByOrganizationIdAndId(orgId, id)
-            .orElseThrow { NotFoundException("Category not found") }
+            .orElseThrow { NotFoundException(CATEGORY_NOT_FOUND) }
 
         if (name != null && name != category.name) {
             if (categoryRepository.existsByOrganizationIdAndNameAndIdNot(orgId, name, id)) {
@@ -90,7 +98,7 @@ class CategoryService(
         if (parentCategoryId != null) {
             if (parentCategoryId == id) throw ValidationException("Category cannot be its own parent")
             val newParent = categoryRepository.findByOrganizationIdAndId(orgId, parentCategoryId)
-                .orElseThrow { ValidationException("Parent category not found in this organization") }
+                .orElseThrow { ValidationException(PARENT_NOT_FOUND) }
             if (newParent.type != category.type) {
                 throw ValidationException("Parent category must have the same type as the child")
             }
@@ -108,7 +116,7 @@ class CategoryService(
     fun deleteCategory(orgId: Long, id: Long, currentUser: User) {
         requireMembership(orgId, currentUser)
         val category = categoryRepository.findByOrganizationIdAndId(orgId, id)
-            .orElseThrow { NotFoundException("Category not found") }
+            .orElseThrow { NotFoundException(CATEGORY_NOT_FOUND) }
 
         // Transaction reference guard deferred to Phase 6 (TransactionRepository not yet available).
         log.warn("Deleting category '${category.name}' (id=$id) without transaction reference guard — enable in Phase 6.")
@@ -119,8 +127,6 @@ class CategoryService(
     fun seedDefaultCategories(org: Organization, createdBy: User) {
         if (categoryRepository.existsByOrganizationId(org.id!!)) return
 
-        data class Def(val name: String, val children: List<String> = emptyList())
-
         val now = LocalDateTime.now()
 
         fun newCategory(name: String, type: CategoryType, parent: Category? = null) = Category(
@@ -128,7 +134,7 @@ class CategoryService(
             createdBy = createdBy, updatedBy = createdBy, createdAt = now, updatedAt = now
         )
 
-        fun seedGroup(defs: List<Def>, type: CategoryType) {
+        fun seedGroup(defs: List<CategoryDef>, type: CategoryType) {
             defs.forEach { def ->
                 val parent = categoryRepository.save(newCategory(def.name, type))
                 if (def.children.isNotEmpty()) {
@@ -139,40 +145,12 @@ class CategoryService(
 
         when (org.type) {
             OrganizationType.PERSONAL -> {
-                seedGroup(listOf(
-                    Def("Salary",        listOf("Base Salary", "Bonus")),
-                    Def("Freelance"),
-                    Def("Investment",    listOf("Dividends", "Interest", "Capital Gains")),
-                    Def("Other Income")
-                ), CategoryType.INCOME)
-                seedGroup(listOf(
-                    Def("Housing",          listOf("Rent", "Utilities", "Maintenance")),
-                    Def("Food & Groceries", listOf("Groceries", "Dining Out")),
-                    Def("Transport",        listOf("Fuel", "Public Transport", "Taxi")),
-                    Def("Healthcare",       listOf("Doctor", "Medicine")),
-                    Def("Entertainment",    listOf("Movies", "Subscriptions")),
-                    Def("Education"),
-                    Def("Shopping",         listOf("Clothes", "Electronics")),
-                    Def("Other Expense")
-                ), CategoryType.EXPENSE)
+                seedGroup(CategorySeeds.PERSONAL_INCOME, CategoryType.INCOME)
+                seedGroup(CategorySeeds.PERSONAL_EXPENSE, CategoryType.EXPENSE)
             }
             OrganizationType.SHARED -> {
-                seedGroup(listOf(
-                    Def("Revenue",          listOf("Product Sales", "Service Revenue", "Subscription Revenue", "Licensing")),
-                    Def("Other Income",     listOf("Grants", "Sponsorships", "Donations")),
-                    Def("Financial Income", listOf("Interest Income", "Investment Income"))
-                ), CategoryType.INCOME)
-                seedGroup(listOf(
-                    Def("Payroll & Compensation", listOf("Salaries", "Bonuses", "Contractor Payments", "Employee Benefits")),
-                    Def("Operations",             listOf("Office Supplies", "Software & SaaS", "Equipment", "Maintenance")),
-                    Def("Marketing & Sales",      listOf("Advertising", "Marketing Tools", "Events", "Promotions")),
-                    Def("Facilities",             listOf("Rent", "Utilities", "Internet")),
-                    Def("Professional Services",  listOf("Legal", "Accounting", "Consulting")),
-                    Def("Travel & Transport",     listOf("Business Travel", "Accommodation", "Transport")),
-                    Def("Financial Expenses",     listOf("Bank Fees", "Loan Interest", "Taxes")),
-                    Def("IT & Infrastructure",    listOf("Hosting & Cloud", "Domains", "Security")),
-                    Def("Miscellaneous",          listOf("General Expenses"))
-                ), CategoryType.EXPENSE)
+                seedGroup(CategorySeeds.SHARED_INCOME, CategoryType.INCOME)
+                seedGroup(CategorySeeds.SHARED_EXPENSE, CategoryType.EXPENSE)
             }
         }
     }
@@ -180,7 +158,7 @@ class CategoryService(
     private fun resolveParent(orgId: Long, parentCategoryId: Long?, type: CategoryType): Category? {
         parentCategoryId ?: return null
         val parent = categoryRepository.findByOrganizationIdAndId(orgId, parentCategoryId)
-            .orElseThrow { ValidationException("Parent category not found in this organization") }
+            .orElseThrow { ValidationException(PARENT_NOT_FOUND) }
         if (parent.type != type) throw ValidationException("Parent category must have the same type")
         return parent
     }
@@ -196,7 +174,7 @@ class CategoryService(
 
     private fun requireMembership(orgId: Long, currentUser: User) {
         if (!organizationUserMappingRepository.existsByOrganizationIdAndUserId(orgId, currentUser.id!!)) {
-            throw AuthorizationException("Access denied to this organization")
+            throw AuthorizationException(ErrorMessages.ACCESS_DENIED_TO_ORGANIZATION)
         }
     }
 }

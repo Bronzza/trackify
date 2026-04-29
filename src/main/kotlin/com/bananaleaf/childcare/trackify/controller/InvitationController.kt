@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.controller
 
+import com.bananaleaf.childcare.trackify.constants.ErrorMessages
 import com.bananaleaf.childcare.trackify.exception.AuthenticationException
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.invitation.InvitationResponseDTO
@@ -88,5 +89,5 @@ class InvitationController(
 
     private fun currentUser(userDetails: CustomUserDetails): User =
         userRepository.findByEmail(userDetails.username)
-            .orElseThrow { AuthenticationException("Authenticated user not found") }
+            .orElseThrow { AuthenticationException(ErrorMessages.AUTHENTICATED_USER_NOT_FOUND) }
 }

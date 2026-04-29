@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.service
 
+import com.bananaleaf.childcare.trackify.constants.ErrorMessages
 import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
 import com.bananaleaf.childcare.trackify.model.entity.OrganizationRole
@@ -20,7 +21,7 @@ class OrganizationSecurityService(
 
     fun getUserRole(orgId: Long, userId: Long): OrganizationRole {
         val mapping = organizationUserMappingRepository.findByOrganizationIdAndUserId(orgId, userId)
-            .orElseThrow { NotFoundException("User is not a member of this organization") }
+            .orElseThrow { NotFoundException(ErrorMessages.USER_NOT_MEMBER_OF_ORGANIZATION) }
         return mapping.role
     }
 

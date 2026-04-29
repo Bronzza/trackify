@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.service
 
+import com.bananaleaf.childcare.trackify.constants.ErrorMessages
 import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.ConflictException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
@@ -81,16 +82,16 @@ class OrganizationService(
 
     fun getOrganizationById(orgId: Long, currentUser: User): Organization {
         val org = organizationRepository.findById(orgId)
-            .orElseThrow { NotFoundException("Organization not found") }
+            .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
         if (!organizationUserMappingRepository.existsByOrganizationIdAndUserId(orgId, currentUser.id!!)) {
-            throw AuthorizationException("Access denied to this organization")
+            throw AuthorizationException(ErrorMessages.ACCESS_DENIED_TO_ORGANIZATION)
         }
         return org
     }
 
     fun updateOrganization(orgId: Long, name: String, currentUser: User): Organization {
         val org = organizationRepository.findById(orgId)
-            .orElseThrow { NotFoundException("Organization not found") }
+            .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.ADMIN)
         if (name.isBlank()) throw ValidationException("Organization name must not be blank")
         org.name = name
@@ -99,7 +100,7 @@ class OrganizationService(
 
     fun getMembers(orgId: Long, currentUser: User): List<OrganizationUserMapping> {
         if (!organizationUserMappingRepository.existsByOrganizationIdAndUserId(orgId, currentUser.id!!)) {
-            throw AuthorizationException("Access denied to this organization")
+            throw AuthorizationException(ErrorMessages.ACCESS_DENIED_TO_ORGANIZATION)
         }
         return organizationUserMappingRepository.findByOrganizationId(orgId)
     }
@@ -107,7 +108,7 @@ class OrganizationService(
     fun removeMember(orgId: Long, targetUserId: Long, currentUser: User) {
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.ADMIN)
         val targetMapping = organizationUserMappingRepository.findByOrganizationIdAndUserId(orgId, targetUserId)
-            .orElseThrow { NotFoundException("User is not a member of this organization") }
+            .orElseThrow { NotFoundException(ErrorMessages.USER_NOT_MEMBER_OF_ORGANIZATION) }
         if (targetMapping.role == OrganizationRole.OWNER) {
             throw ConflictException("Cannot remove the organization owner")
         }
@@ -117,7 +118,7 @@ class OrganizationService(
     fun updateMemberRole(orgId: Long, targetUserId: Long, newRole: OrganizationRole, currentUser: User): OrganizationUserMapping {
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.OWNER)
         val targetMapping = organizationUserMappingRepository.findByOrganizationIdAndUserId(orgId, targetUserId)
-            .orElseThrow { NotFoundException("User is not a member of this organization") }
+            .orElseThrow { NotFoundException(ErrorMessages.USER_NOT_MEMBER_OF_ORGANIZATION) }
         targetMapping.role = newRole
         return organizationUserMappingRepository.save(targetMapping)
     }

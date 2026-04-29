@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.service
 
+import com.bananaleaf.childcare.trackify.constants.ErrorMessages
 import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.ConflictException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
@@ -26,6 +27,10 @@ class InvitationService(
     private val organizationSecurityService: OrganizationSecurityService
 ) {
 
+    companion object {
+        private const val INVITATION_NOT_FOUND = "Invitation not found"
+    }
+
     fun inviteUser(orgId: Long, email: String, role: OrganizationRole, currentUser: User): Invitation {
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.ADMIN)
 
@@ -41,7 +46,7 @@ class InvitationService(
         }
 
         val org = organizationRepository.findById(orgId)
-            .orElseThrow { NotFoundException("Organization not found") }
+            .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
 
         val invitation = Invitation(
             organization = org,
@@ -62,7 +67,7 @@ class InvitationService(
     fun resendInvitation(orgId: Long, invitationId: Long, currentUser: User): Invitation {
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.ADMIN)
         val invitation = invitationRepository.findById(invitationId)
-            .orElseThrow { NotFoundException("Invitation not found") }
+            .orElseThrow { NotFoundException(INVITATION_NOT_FOUND) }
         if (invitation.status != InvitationStatus.PENDING) {
             throw ValidationException("Can only resend PENDING invitations")
         }
@@ -73,7 +78,7 @@ class InvitationService(
     fun cancelInvitation(orgId: Long, invitationId: Long, currentUser: User) {
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.ADMIN)
         val invitation = invitationRepository.findById(invitationId)
-            .orElseThrow { NotFoundException("Invitation not found") }
+            .orElseThrow { NotFoundException(INVITATION_NOT_FOUND) }
         if (invitation.status != InvitationStatus.PENDING) {
             throw ValidationException("Can only cancel PENDING invitations")
         }
@@ -82,7 +87,7 @@ class InvitationService(
 
     fun acceptInvitation(token: String, currentUser: User): OrganizationUserMapping {
         val invitation = invitationRepository.findByToken(token)
-            .orElseThrow { NotFoundException("Invitation not found") }
+            .orElseThrow { NotFoundException(INVITATION_NOT_FOUND) }
         validatePendingAndNotExpired(invitation)
         if (!invitation.email.equals(currentUser.email, ignoreCase = true)) {
             throw AuthorizationException("This invitation is for a different email address")
@@ -104,7 +109,7 @@ class InvitationService(
 
     fun declineInvitation(token: String, currentUser: User): Invitation {
         val invitation = invitationRepository.findByToken(token)
-            .orElseThrow { NotFoundException("Invitation not found") }
+            .orElseThrow { NotFoundException(INVITATION_NOT_FOUND) }
         validatePendingAndNotExpired(invitation)
         invitation.status = InvitationStatus.DECLINED
         return invitationRepository.save(invitation)

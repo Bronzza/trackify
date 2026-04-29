@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.service
 
+import com.bananaleaf.childcare.trackify.constants.ErrorMessages
 import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.ConflictException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
@@ -23,7 +24,7 @@ class TagService(
             throw ConflictException("Tag '$name' already exists in this organization")
         }
         val org = organizationRepository.findById(orgId)
-            .orElseThrow { NotFoundException("Organization not found") }
+            .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
         return tagRepository.save(Tag(organization = org, name = name, createdBy = currentUser))
     }
 
@@ -41,7 +42,7 @@ class TagService(
 
     private fun requireMembership(orgId: Long, currentUser: User) {
         if (!organizationUserMappingRepository.existsByOrganizationIdAndUserId(orgId, currentUser.id!!)) {
-            throw AuthorizationException("Access denied to this organization")
+            throw AuthorizationException(ErrorMessages.ACCESS_DENIED_TO_ORGANIZATION)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.bananaleaf.childcare.trackify.service
 
+import com.bananaleaf.childcare.trackify.constants.ErrorMessages
 import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
 import com.bananaleaf.childcare.trackify.exception.ValidationException
@@ -24,12 +25,12 @@ class OrganizationContextHolder(
             ?: throw ValidationException("Invalid organization ID: must be a numeric value")
 
         val organization = organizationRepository.findById(orgId)
-            .orElseThrow { NotFoundException("Organization not found") }
+            .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
 
         val isMember = organizationUserMappingRepository
             .existsByOrganizationIdAndUserId(orgId, currentUser.id!!)
         if (!isMember) {
-            throw AuthorizationException("Access denied to this organization")
+            throw AuthorizationException(ErrorMessages.ACCESS_DENIED_TO_ORGANIZATION)
         }
 
         return organization
