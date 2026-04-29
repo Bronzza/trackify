@@ -29,21 +29,12 @@ class OrganizationService(
 ) {
 
     fun createOrganizationWithOwner(name: String, owner: User, type: OrganizationType): Organization {
-        val org = Organization(
-            name = name,
-            type = type,
-            createdBy = owner,
-            updatedBy = owner
-        )
+        val org = Organization(name = name, type = type, createdBy = owner, updatedBy = owner)
         val savedOrg = organizationRepository.save(org)
-
-        val mapping = OrganizationUserMapping(
-            organization = savedOrg,
-            user = owner,
-            role = OrganizationRole.OWNER
+        organizationUserMappingRepository.save(
+            OrganizationUserMapping(organization = savedOrg, user = owner, role = OrganizationRole.OWNER)
         )
-        organizationUserMappingRepository.save(mapping)
-
+        categoryService.seedDefaultCategories(savedOrg, owner)
         return savedOrg
     }
 
@@ -80,7 +71,6 @@ class OrganizationService(
             throw ConflictException("A shared organization named '$name' already exists")
         }
         val org = createOrganizationWithOwner(name, owner, OrganizationType.SHARED)
-        categoryService.seedDefaultCategories(org, owner)
         return OrganizationWithRole(org, OrganizationRole.OWNER)
     }
 

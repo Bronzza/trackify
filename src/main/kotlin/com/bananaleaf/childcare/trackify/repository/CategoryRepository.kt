@@ -12,4 +12,5 @@ interface CategoryRepository : JpaRepository<Category, Long> {
     fun findByOrganizationIdAndId(orgId: Long, id: Long): Optional<Category>
     fun existsByOrganizationIdAndNameAndIdNot(orgId: Long, name: String, id: Long): Boolean
     fun existsByOrganizationIdAndName(orgId: Long, name: String): Boolean
+    fun existsByOrganizationId(orgId: Long): Boolean
 }

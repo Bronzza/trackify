@@ -116,27 +116,45 @@ class CategoryService(
     }
 
     fun seedDefaultCategories(org: Organization, createdBy: User) {
-        val now = LocalDateTime.now()
-        val incomeNames = listOf("Salary", "Freelance", "Investment", "Other Income")
-        val expenseNames = listOf(
-            "Food & Groceries", "Transport", "Housing",
-            "Entertainment", "Healthcare", "Education", "Other Expense"
+        if (categoryRepository.existsByOrganizationId(org.id!!)) return
+
+        data class Def(val name: String, val children: List<String> = emptyList())
+
+        val incomeDefs = listOf(
+            Def("Salary",        listOf("Base Salary", "Bonus")),
+            Def("Freelance"),
+            Def("Investment",    listOf("Dividends", "Interest", "Capital Gains")),
+            Def("Other Income")
+        )
+        val expenseDefs = listOf(
+            Def("Housing",          listOf("Rent", "Utilities", "Maintenance")),
+            Def("Food & Groceries", listOf("Groceries", "Dining Out")),
+            Def("Transport",        listOf("Fuel", "Public Transport", "Taxi")),
+            Def("Healthcare",       listOf("Doctor", "Medicine")),
+            Def("Entertainment",    listOf("Movies", "Subscriptions")),
+            Def("Education"),
+            Def("Shopping",         listOf("Clothes", "Electronics")),
+            Def("Other Expense")
         )
 
-        val categories = incomeNames.map { name ->
-            Category(
-                organization = org, name = name, type = CategoryType.INCOME,
-                createdBy = createdBy, updatedBy = createdBy,
-                createdAt = now, updatedAt = now
-            )
-        } + expenseNames.map { name ->
-            Category(
-                organization = org, name = name, type = CategoryType.EXPENSE,
-                createdBy = createdBy, updatedBy = createdBy,
-                createdAt = now, updatedAt = now
-            )
+        val now = LocalDateTime.now()
+
+        fun Category(name: String, type: CategoryType, parent: Category? = null) = Category(
+            organization = org, name = name, type = type, parentCategory = parent,
+            createdBy = createdBy, updatedBy = createdBy, createdAt = now, updatedAt = now
+        )
+
+        fun seedGroup(defs: List<Def>, type: CategoryType) {
+            defs.forEach { def ->
+                val parent = categoryRepository.save(Category(def.name, type))
+                if (def.children.isNotEmpty()) {
+                    categoryRepository.saveAll(def.children.map { Category(it, type, parent) })
+                }
+            }
         }
-        categoryRepository.saveAll(categories)
+
+        seedGroup(incomeDefs, CategoryType.INCOME)
+        seedGroup(expenseDefs, CategoryType.EXPENSE)
     }
 
     private fun resolveParent(orgId: Long, parentCategoryId: Long?, type: CategoryType): Category? {
