@@ -45,12 +45,12 @@
 
 ### Group A — can start in parallel after Phase 1 completes
 
-- [ ] T012 [P] [US3] Add query methods to `OrganizationRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/OrganizationRepository.kt` — add `findByIdAndMembersContaining(id: Long, user: User): Optional<Organization>` (or equivalent JPQL `@Query`) so membership can be checked during org lookup. Also add `existsByNameAndType(name: String, type: OrganizationType): Boolean` for duplicate name validation on SHARED orgs.
-- [ ] T013 [P] [US3] Add query methods to `OrganizationUserMappingRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/OrganizationUserMappingRepository.kt` — add `findByOrganizationIdAndUserId(orgId: Long, userId: Long): Optional<OrganizationUserMapping>` (for single-member role lookup) and `findByOrganizationId(orgId: Long): List<OrganizationUserMapping>` (for member list).
+- [x] T012 [P] [US3] Add query methods to `OrganizationRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/OrganizationRepository.kt` — add `findByIdAndMembersContaining(id: Long, user: User): Optional<Organization>` (or equivalent JPQL `@Query`) so membership can be checked during org lookup. Also add `existsByNameAndType(name: String, type: OrganizationType): Boolean` for duplicate name validation on SHARED orgs.
+- [x] T013 [P] [US3] Add query methods to `OrganizationUserMappingRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/OrganizationUserMappingRepository.kt` — add `findByOrganizationIdAndUserId(orgId: Long, userId: Long): Optional<OrganizationUserMapping>` (for single-member role lookup) and `findByOrganizationId(orgId: Long): List<OrganizationUserMapping>` (for member list).
 
 ### Group B — depends on Group A
 
-- [ ] T014 [US3] Expand `OrganizationService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/OrganizationService.kt` — implement the following methods (all must throw typed exceptions):
+- [x] T014 [US3] Expand `OrganizationService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/OrganizationService.kt` — implement the following methods (all must throw typed exceptions):
   - `createSharedOrganization(name: String, owner: User): Organization` — validates name not blank; creates org with `type = SHARED`; creates OWNER mapping; seeds default categories (call `CategoryService.seedDefaultCategories(org, owner)`)
   - `getUserOrganizations(user: User): List<OrganizationWithRole>` — returns all orgs the user belongs to, including their role
   - `getOrganizationById(orgId: Long, currentUser: User): Organization` — throws `NotFoundException` if not found, `AuthorizationException` if user not a member
@@ -62,7 +62,7 @@
 
 ### Group C — depends on Group B
 
-- [ ] T015 [US3] Replace/rewrite `OrganizationController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/OrganizationController.kt` — implement all endpoints per contracts/api-endpoints.md using `X-Organization-Id` header (via `OrganizationContextHolder`) for org-scoped endpoints:
+- [x] T015 [US3] Replace/rewrite `OrganizationController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/OrganizationController.kt` — implement all endpoints per contracts/api-endpoints.md using `X-Organization-Id` header (via `OrganizationContextHolder`) for org-scoped endpoints:
   - `POST /api/organizations` — create SHARED org (no `X-Organization-Id` needed)
   - `GET /api/organizations` — list user's orgs (no `X-Organization-Id` needed)
   - `GET /api/organizations/{id}` — get org detail; user must be member (uses path variable, not header)
@@ -71,7 +71,7 @@
   - `DELETE /api/organizations/members/{userId}` — remove member; reads org from `X-Organization-Id` header
   - `PUT /api/organizations/{id}/members/{userId}/role` — update member role
   Add DTOs: `CreateOrganizationRequestDTO` (name, description?), `OrganizationResponseDTO` (id, name, type, role?), `MemberResponseDTO` (userId, displayName, email, role, joinedAt), `UpdateRoleRequestDTO` (role). All request DTOs must have Bean Validation annotations. Depends on T014.
-- [ ] T016 [US3] Create `CategoryService.seedDefaultCategories(org: Organization, createdBy: User)` stub in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/CategoryService.kt` — creates a predefined set of INCOME and EXPENSE categories for a newly created organization (e.g., INCOME: "Salary", "Freelance", "Investment"; EXPENSE: "Food & Groceries", "Transport", "Housing", "Entertainment", "Healthcare"). This stub will be fully fleshed out in Phase 5 (Categories); for now it must be callable from `OrganizationService` without compilation errors. Requires `Category` entity and `CategoryRepository` to exist — create minimal versions: entity `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Category.kt` mapping to the existing `Category` table, and repository `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/CategoryRepository.kt`. Depends on T014.
+- [x] T016 [US3] Create `CategoryService.seedDefaultCategories(org: Organization, createdBy: User)` stub in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/CategoryService.kt` — creates a predefined set of INCOME and EXPENSE categories for a newly created organization (e.g., INCOME: "Salary", "Freelance", "Investment"; EXPENSE: "Food & Groceries", "Transport", "Housing", "Entertainment", "Healthcare"). This stub will be fully fleshed out in Phase 5 (Categories); for now it must be callable from `OrganizationService` without compilation errors. Requires `Category` entity and `CategoryRepository` to exist — create minimal versions: entity `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Category.kt` mapping to the existing `Category` table, and repository `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/CategoryRepository.kt`. Depends on T014.
 
 **Checkpoint**: Build passes. `POST /api/organizations` creates a shared org with default categories. `GET /api/organizations` lists both PERSONAL and SHARED orgs for the user. `GET /api/organizations/members` (with `X-Organization-Id` header) returns member list. `DELETE /api/organizations/members/{userId}` removes a member. Non-member access to org endpoints returns 403.
 
@@ -86,19 +86,19 @@
 
 ### Group A — can start in parallel after Phase 2 completes
 
-- [ ] T017 [P] [US4] Create `InvitationStatus` enum (`PENDING`, `ACCEPTED`, `DECLINED`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/InvitationStatus.kt`
+- [x] T017 [P] [US4] Create `InvitationStatus` enum (`PENDING`, `ACCEPTED`, `DECLINED`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/InvitationStatus.kt`
 
 ### Group B — depends on T017
 
-- [ ] T018 [US4] Create `Invitation` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Invitation.kt` — maps to the `OrganizationInvite` DB table (from V1 migration); fields: `id` (Long PK), `organization` (ManyToOne → Organization), `email` (String, not null), `token` (String, UUID, unique), `role` (OrganizationRole), `status` (InvitationStatus, default PENDING), `expiresAt` (LocalDateTime, set to `now + 7 days` at creation), `createdBy` (ManyToOne → User), `createdAt` (LocalDateTime, auto-set, non-updatable). Use `@Column(name = "invite_id")` etc. to match the existing V1 column names. Depends on T017.
+- [x] T018 [US4] Create `Invitation` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Invitation.kt` — maps to the `OrganizationInvite` DB table (from V1 migration); fields: `id` (Long PK), `organization` (ManyToOne → Organization), `email` (String, not null), `token` (String, UUID, unique), `role` (OrganizationRole), `status` (InvitationStatus, default PENDING), `expiresAt` (LocalDateTime, set to `now + 7 days` at creation), `createdBy` (ManyToOne → User), `createdAt` (LocalDateTime, auto-set, non-updatable). Use `@Column(name = "invite_id")` etc. to match the existing V1 column names. Depends on T017.
 
 ### Group C — depends on T018
 
-- [ ] T019 [US4] Create `InvitationRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/InvitationRepository.kt` — extend `JpaRepository<Invitation, Long>`; add: `findByToken(token: String): Optional<Invitation>`, `findByOrganizationId(orgId: Long): List<Invitation>`, `existsByOrganizationIdAndEmailAndStatus(orgId: Long, email: String, status: InvitationStatus): Boolean` (duplicate PENDING check), `findByEmailAndStatus(email: String, status: InvitationStatus): List<Invitation>` (discover pending invitations on registration). Depends on T018.
+- [x] T019 [US4] Create `InvitationRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/InvitationRepository.kt` — extend `JpaRepository<Invitation, Long>`; add: `findByToken(token: String): Optional<Invitation>`, `findByOrganizationId(orgId: Long): List<Invitation>`, `existsByOrganizationIdAndEmailAndStatus(orgId: Long, email: String, status: InvitationStatus): Boolean` (duplicate PENDING check), `findByEmailAndStatus(email: String, status: InvitationStatus): List<Invitation>` (discover pending invitations on registration). Depends on T018.
 
 ### Group D — depends on T019
 
-- [ ] T020 [US4] Create `InvitationService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/InvitationService.kt` — implement all invitation business logic:
+- [x] T020 [US4] Create `InvitationService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/InvitationService.kt` — implement all invitation business logic:
   - `inviteUser(orgId, email, role, currentUser)` — requires OWNER or ADMIN via `OrganizationSecurityService`; throws `ConflictException` if PENDING invitation already exists for (org, email) or if email already belongs to an org member; generates UUID token; sets `expiresAt = now + 7 days`; persists `Invitation` with status PENDING
   - `listInvitations(orgId, currentUser)` — requires OWNER or ADMIN
   - `resendInvitation(orgId, invitationId, currentUser)` — requires OWNER or ADMIN; throws `ValidationException` if status ≠ PENDING; resets `expiresAt = now + 7 days`
@@ -110,7 +110,7 @@
 
 ### Group E — depends on T020
 
-- [ ] T021 [US4] Create `InvitationController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/InvitationController.kt` — implement all invitation endpoints per contracts/api-endpoints.md:
+- [x] T021 [US4] Create `InvitationController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/InvitationController.kt` — implement all invitation endpoints per contracts/api-endpoints.md:
   - `POST /api/organizations/{id}/invitations` → `inviteUser`; request DTO: `InviteRequestDTO` (`@NotBlank email`, `@Email email`, `@NotNull role`)
   - `GET /api/organizations/{id}/invitations` → `listInvitations`
   - `POST /api/organizations/{id}/invitations/{invitationId}/resend` → `resendInvitation`
@@ -118,7 +118,7 @@
   - `POST /api/invitations/{token}/accept` → `acceptInvitation` (no `X-Organization-Id` header needed — uses path token only)
   - `POST /api/invitations/{token}/decline` → `declineInvitation` (same — no org header)
   Add response DTO: `InvitationResponseDTO` (invitationId, email, role, status, expiresAt). These token-based endpoints belong under `/api/invitations/**` which must be added to the public permit-all list in `SecurityConfig` — wait, they require the user to be authenticated (they need `currentUser`); update `SecurityConfig` to keep `/api/invitations/**` behind auth but not behind org-header validation. Depends on T020.
-- [ ] T022 [P] [US4] Update `AuthController` registration flow in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/AuthController.kt` — after creating the user and personal org, call `invitationService.discoverPendingInvitations(email)` and include `pendingInvitations` count (and optionally the invitation token list) in the `AuthResponseDTO` so the client knows to prompt the user to accept pending org invitations. Depends on T020.
+- [x] T022 [P] [US4] Update `AuthController` registration flow in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/AuthController.kt` — after creating the user and personal org, call `invitationService.discoverPendingInvitations(email)` and include `pendingInvitations` count (and optionally the invitation token list) in the `AuthResponseDTO` so the client knows to prompt the user to accept pending org invitations. Depends on T020.
 
 **Checkpoint**: Build passes. `POST /api/organizations/{id}/invitations` creates a PENDING invitation. `POST /api/invitations/{token}/accept` adds the user as a member. Duplicate accept returns 409. Expired token acceptance returns 400. `POST /api/auth/register` response includes `pendingInvitations` count.
 

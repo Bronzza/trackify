@@ -11,6 +11,7 @@ import com.bananaleaf.childcare.trackify.model.enums.AuthProvider
 import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
 import com.bananaleaf.childcare.trackify.repository.UserRepository
 import com.bananaleaf.childcare.trackify.service.utils.JwtUtil
+import org.springframework.context.annotation.Lazy
 import org.springframework.security.authentication.AuthenticationManager
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
@@ -23,7 +24,8 @@ class AuthService(
     private val passwordEncoder: PasswordEncoder,
     private val organizationService: OrganizationService,
     private val authenticationManager: AuthenticationManager,
-    private val jwtUtil: JwtUtil
+    private val jwtUtil: JwtUtil,
+    @Lazy private val invitationService: InvitationService
 ) {
 
     companion object {
@@ -48,7 +50,8 @@ class AuthService(
             OrganizationType.PERSONAL
         )
         val token = jwtUtil.generateToken(user.email)
-        return AuthResponseDTO(token, user.displayName, personalOrg.id)
+        val pendingCount = invitationService.discoverPendingInvitations(request.email).size
+        return AuthResponseDTO(token, user.displayName, personalOrg.id, pendingCount.takeIf { it > 0 })
     }
 
     fun login(request: LoginRequestDTO): AuthResponseDTO {

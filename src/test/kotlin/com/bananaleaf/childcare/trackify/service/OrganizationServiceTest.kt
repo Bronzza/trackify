@@ -30,6 +30,8 @@ class OrganizationServiceTest {
     @Mock lateinit var organizationRepository: OrganizationRepository
     @Mock lateinit var organizationUserMappingRepository: OrganizationUserMappingRepository
     @Mock lateinit var userRepository: UserRepository
+    @Mock lateinit var organizationSecurityService: OrganizationSecurityService
+    @Mock lateinit var categoryService: CategoryService
 
     @InjectMocks lateinit var organizationService: OrganizationService
 

@@ -1,0 +1,13 @@
+Execute Phase 3 (Invitation System — US4) from specs/004-expense-tracker-api/tasks.md.
+
+Scope:
+- Complete tasks T017 → T022 in order, respecting dependencies
+- Follow spec.md, data-model.md, and contracts/
+
+Requirements:
+- Use existing exception handling and security patterns from Phase 1–2
+- Ensure endpoints and DTOs match contracts
+- Keep controllers thin; business logic in services
+- Code must compile and integrate with existing modules
+
+Proceed step-by-step and explain key decisions briefly.
