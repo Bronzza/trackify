@@ -8,6 +8,7 @@ import com.bananaleaf.childcare.trackify.model.entity.Category
 import com.bananaleaf.childcare.trackify.model.entity.Organization
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.model.enums.CategoryType
+import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
@@ -120,41 +121,60 @@ class CategoryService(
 
         data class Def(val name: String, val children: List<String> = emptyList())
 
-        val incomeDefs = listOf(
-            Def("Salary",        listOf("Base Salary", "Bonus")),
-            Def("Freelance"),
-            Def("Investment",    listOf("Dividends", "Interest", "Capital Gains")),
-            Def("Other Income")
-        )
-        val expenseDefs = listOf(
-            Def("Housing",          listOf("Rent", "Utilities", "Maintenance")),
-            Def("Food & Groceries", listOf("Groceries", "Dining Out")),
-            Def("Transport",        listOf("Fuel", "Public Transport", "Taxi")),
-            Def("Healthcare",       listOf("Doctor", "Medicine")),
-            Def("Entertainment",    listOf("Movies", "Subscriptions")),
-            Def("Education"),
-            Def("Shopping",         listOf("Clothes", "Electronics")),
-            Def("Other Expense")
-        )
-
         val now = LocalDateTime.now()
 
-        fun Category(name: String, type: CategoryType, parent: Category? = null) = Category(
+        fun newCategory(name: String, type: CategoryType, parent: Category? = null) = Category(
             organization = org, name = name, type = type, parentCategory = parent,
             createdBy = createdBy, updatedBy = createdBy, createdAt = now, updatedAt = now
         )
 
         fun seedGroup(defs: List<Def>, type: CategoryType) {
             defs.forEach { def ->
-                val parent = categoryRepository.save(Category(def.name, type))
+                val parent = categoryRepository.save(newCategory(def.name, type))
                 if (def.children.isNotEmpty()) {
-                    categoryRepository.saveAll(def.children.map { Category(it, type, parent) })
+                    categoryRepository.saveAll(def.children.map { newCategory(it, type, parent) })
                 }
             }
         }
 
-        seedGroup(incomeDefs, CategoryType.INCOME)
-        seedGroup(expenseDefs, CategoryType.EXPENSE)
+        when (org.type) {
+            OrganizationType.PERSONAL -> {
+                seedGroup(listOf(
+                    Def("Salary",        listOf("Base Salary", "Bonus")),
+                    Def("Freelance"),
+                    Def("Investment",    listOf("Dividends", "Interest", "Capital Gains")),
+                    Def("Other Income")
+                ), CategoryType.INCOME)
+                seedGroup(listOf(
+                    Def("Housing",          listOf("Rent", "Utilities", "Maintenance")),
+                    Def("Food & Groceries", listOf("Groceries", "Dining Out")),
+                    Def("Transport",        listOf("Fuel", "Public Transport", "Taxi")),
+                    Def("Healthcare",       listOf("Doctor", "Medicine")),
+                    Def("Entertainment",    listOf("Movies", "Subscriptions")),
+                    Def("Education"),
+                    Def("Shopping",         listOf("Clothes", "Electronics")),
+                    Def("Other Expense")
+                ), CategoryType.EXPENSE)
+            }
+            OrganizationType.SHARED -> {
+                seedGroup(listOf(
+                    Def("Revenue",          listOf("Product Sales", "Service Revenue", "Subscription Revenue", "Licensing")),
+                    Def("Other Income",     listOf("Grants", "Sponsorships", "Donations")),
+                    Def("Financial Income", listOf("Interest Income", "Investment Income"))
+                ), CategoryType.INCOME)
+                seedGroup(listOf(
+                    Def("Payroll & Compensation", listOf("Salaries", "Bonuses", "Contractor Payments", "Employee Benefits")),
+                    Def("Operations",             listOf("Office Supplies", "Software & SaaS", "Equipment", "Maintenance")),
+                    Def("Marketing & Sales",      listOf("Advertising", "Marketing Tools", "Events", "Promotions")),
+                    Def("Facilities",             listOf("Rent", "Utilities", "Internet")),
+                    Def("Professional Services",  listOf("Legal", "Accounting", "Consulting")),
+                    Def("Travel & Transport",     listOf("Business Travel", "Accommodation", "Transport")),
+                    Def("Financial Expenses",     listOf("Bank Fees", "Loan Interest", "Taxes")),
+                    Def("IT & Infrastructure",    listOf("Hosting & Cloud", "Domains", "Security")),
+                    Def("Miscellaneous",          listOf("General Expenses"))
+                ), CategoryType.EXPENSE)
+            }
+        }
     }
 
     private fun resolveParent(orgId: Long, parentCategoryId: Long?, type: CategoryType): Category? {
