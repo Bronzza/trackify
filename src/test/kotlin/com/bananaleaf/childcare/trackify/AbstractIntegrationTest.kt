@@ -27,7 +27,7 @@ abstract class AbstractIntegrationTest {
         // Only tables backed by current JPA entities are listed — Invitation, Transaction etc.
         // are added here as Phase 3+ entities are implemented.
         jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY FALSE")
-        listOf("organizationinvite", "category", "organizationusermapping", "organization", "user")
+        listOf("organizationinvite", "category", "tag", "organizationusermapping", "organization", "user")
             .forEach { jdbcTemplate.execute("DELETE FROM $it") }
         jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY TRUE")
     }
