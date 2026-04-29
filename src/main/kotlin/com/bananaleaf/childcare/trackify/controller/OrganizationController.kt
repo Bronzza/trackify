@@ -7,7 +7,8 @@ import com.bananaleaf.childcare.trackify.model.dto.organization.MemberResponseDT
 import com.bananaleaf.childcare.trackify.model.dto.organization.OrganizationResponseDTO
 import com.bananaleaf.childcare.trackify.model.dto.organization.UpdateOrganizationRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.organization.UpdateRoleRequestDTO
-import com.bananaleaf.childcare.trackify.model.entity.OrganizationRole
+import com.bananaleaf.childcare.trackify.model.dto.organization.toMemberResponseDTO
+import com.bananaleaf.childcare.trackify.model.dto.organization.toResponseDTO
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.repository.UserRepository
 import com.bananaleaf.childcare.trackify.service.OrganizationContextHolder
@@ -38,30 +39,22 @@ class OrganizationController(
     fun createOrganization(
         @Valid @RequestBody request: CreateOrganizationRequestDTO,
         @AuthenticationPrincipal userDetails: CustomUserDetails
-    ): ResponseEntity<OrganizationResponseDTO> {
-        val org = organizationService.createSharedOrganization(request.name, currentUser(userDetails))
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(OrganizationResponseDTO(id = org.id!!, name = org.name, type = org.type, role = OrganizationRole.OWNER.name))
-    }
+    ): ResponseEntity<OrganizationResponseDTO> =
+        ResponseEntity.status(HttpStatus.CREATED)
+            .body(organizationService.createSharedOrganization(request.name, currentUser(userDetails)).toResponseDTO())
 
     @GetMapping
     fun getOrganizations(
         @AuthenticationPrincipal userDetails: CustomUserDetails
-    ): ResponseEntity<List<OrganizationResponseDTO>> {
-        val orgs = organizationService.getUserOrganizationsWithRole(currentUser(userDetails)).map {
-            OrganizationResponseDTO(id = it.organization.id!!, name = it.organization.name, type = it.organization.type, role = it.role.name)
-        }
-        return ResponseEntity.ok(orgs)
-    }
+    ): ResponseEntity<List<OrganizationResponseDTO>> =
+        ResponseEntity.ok(organizationService.getUserOrganizationsWithRole(currentUser(userDetails)).map { it.toResponseDTO() })
 
     @GetMapping("/{id}")
     fun getOrganization(
         @PathVariable id: Long,
         @AuthenticationPrincipal userDetails: CustomUserDetails
-    ): ResponseEntity<OrganizationResponseDTO> {
-        val org = organizationService.getOrganizationById(id, currentUser(userDetails))
-        return ResponseEntity.ok(OrganizationResponseDTO(id = org.id!!, name = org.name, type = org.type))
-    }
+    ): ResponseEntity<OrganizationResponseDTO> =
+        ResponseEntity.ok(organizationService.getOrganizationById(id, currentUser(userDetails)).toResponseDTO())
 
     @PutMapping("/current")
     fun updateOrganization(
@@ -71,8 +64,7 @@ class OrganizationController(
     ): ResponseEntity<OrganizationResponseDTO> {
         val user = currentUser(userDetails)
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val updated = organizationService.updateOrganization(org.id!!, request.name, user)
-        return ResponseEntity.ok(OrganizationResponseDTO(id = updated.id!!, name = updated.name, type = updated.type))
+        return ResponseEntity.ok(organizationService.updateOrganization(org.id!!, request.name, user).toResponseDTO())
     }
 
     @GetMapping("/members")
@@ -82,8 +74,7 @@ class OrganizationController(
     ): ResponseEntity<List<MemberResponseDTO>> {
         val user = currentUser(userDetails)
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val members = organizationService.getMembers(org.id!!, user).map { it.toMemberResponseDTO() }
-        return ResponseEntity.ok(members)
+        return ResponseEntity.ok(organizationService.getMembers(org.id!!, user).map { it.toMemberResponseDTO() })
     }
 
     @DeleteMapping("/members/{userId}")
@@ -104,21 +95,10 @@ class OrganizationController(
         @PathVariable userId: Long,
         @Valid @RequestBody request: UpdateRoleRequestDTO,
         @AuthenticationPrincipal userDetails: CustomUserDetails
-    ): ResponseEntity<MemberResponseDTO> {
-        val mapping = organizationService.updateMemberRole(id, userId, request.role, currentUser(userDetails))
-        return ResponseEntity.ok(mapping.toMemberResponseDTO())
-    }
+    ): ResponseEntity<MemberResponseDTO> =
+        ResponseEntity.ok(organizationService.updateMemberRole(id, userId, request.role, currentUser(userDetails)).toMemberResponseDTO())
 
     private fun currentUser(userDetails: CustomUserDetails): User =
         userRepository.findByEmail(userDetails.username)
             .orElseThrow { AuthenticationException("Authenticated user not found") }
-
-    private fun com.bananaleaf.childcare.trackify.model.entity.OrganizationUserMapping.toMemberResponseDTO() =
-        MemberResponseDTO(
-            userId = user.id!!,
-            displayName = user.displayName,
-            email = user.email,
-            role = role.name,
-            joinedAt = joinedAt
-        )
 }

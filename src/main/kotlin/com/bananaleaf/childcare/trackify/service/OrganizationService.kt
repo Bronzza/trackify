@@ -74,14 +74,14 @@ class OrganizationService(
     fun getUserOrganizations(user: User): List<Organization> =
         organizationUserMappingRepository.findByUser(user).map { it.organization }
 
-    fun createSharedOrganization(name: String, owner: User): Organization {
+    fun createSharedOrganization(name: String, owner: User): OrganizationWithRole {
         if (name.isBlank()) throw ValidationException("Organization name must not be blank")
         if (organizationRepository.existsByNameAndType(name, OrganizationType.SHARED)) {
             throw ConflictException("A shared organization named '$name' already exists")
         }
         val org = createOrganizationWithOwner(name, owner, OrganizationType.SHARED)
         categoryService.seedDefaultCategories(org, owner)
-        return org
+        return OrganizationWithRole(org, OrganizationRole.OWNER)
     }
 
     fun getUserOrganizationsWithRole(user: User): List<OrganizationWithRole> =
