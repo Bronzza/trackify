@@ -1,7 +1,5 @@
 package com.bananaleaf.childcare.trackify.controller
 
-import com.bananaleaf.childcare.trackify.constants.ErrorMessages
-import com.bananaleaf.childcare.trackify.exception.AuthenticationException
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.transaction.CreateTransactionRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.transaction.CreateTransferRequestDTO
@@ -9,10 +7,10 @@ import com.bananaleaf.childcare.trackify.model.dto.transaction.PagedTransactionR
 import com.bananaleaf.childcare.trackify.model.dto.transaction.TransactionResponseDTO
 import com.bananaleaf.childcare.trackify.model.dto.transaction.TransferResponseDTO
 import com.bananaleaf.childcare.trackify.model.dto.transaction.UpdateTransactionRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.transaction.toPagedResponseDTO
 import com.bananaleaf.childcare.trackify.model.dto.transaction.toResponseDTO
-import com.bananaleaf.childcare.trackify.model.entity.User
+import com.bananaleaf.childcare.trackify.model.dto.transaction.toTransferResponseDTO
 import com.bananaleaf.childcare.trackify.model.enums.TransactionType
-import com.bananaleaf.childcare.trackify.repository.UserRepository
 import com.bananaleaf.childcare.trackify.service.OrganizationContextHolder
 import com.bananaleaf.childcare.trackify.service.TransactionFilters
 import com.bananaleaf.childcare.trackify.service.TransactionService
@@ -39,8 +37,7 @@ import java.time.LocalDate
 @RequestMapping("/api/transactions")
 class TransactionController(
     private val transactionService: TransactionService,
-    private val organizationContextHolder: OrganizationContextHolder,
-    private val userRepository: UserRepository
+    private val organizationContextHolder: OrganizationContextHolder
 ) {
 
     @PostMapping
@@ -49,14 +46,15 @@ class TransactionController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<TransactionResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val tx = transactionService.createTransaction(
-            org.id!!, request.accountId, request.type, request.amount,
-            request.categoryId, request.transactionDate, request.description,
-            request.tagIds, request.idempotencyKey, user
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+            transactionService.createTransaction(
+                org.id!!, request.accountId, request.type, request.amount,
+                request.categoryId, request.transactionDate, request.description,
+                request.tagIds, request.idempotencyKey, user
+            ).toResponseDTO()
         )
-        return ResponseEntity.status(HttpStatus.CREATED).body(tx.toResponseDTO())
     }
 
     @PostMapping("/transfer")
@@ -65,18 +63,14 @@ class TransactionController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<TransferResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val (outTx, inTx) = transactionService.createTransfer(
-            org.id!!, request.fromAccountId, request.toAccountId, request.amount,
-            request.transactionDate, request.description, user
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+            transactionService.createTransfer(
+                org.id!!, request.fromAccountId, request.toAccountId, request.amount,
+                request.transactionDate, request.description, user
+            ).toTransferResponseDTO()
         )
-        val response = TransferResponseDTO(
-            transferId = outTx.transferId!!,
-            out = outTx.toResponseDTO(),
-            `in` = inTx.toResponseDTO()
-        )
-        return ResponseEntity.status(HttpStatus.CREATED).body(response)
     }
 
     @GetMapping
@@ -91,18 +85,13 @@ class TransactionController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<PagedTransactionResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val filters = TransactionFilters(accountId, categoryId, tagId, type, startDate, endDate)
-        val page = transactionService.listTransactions(org.id!!, filters, pageable, user)
-        val response = PagedTransactionResponseDTO(
-            content = page.content.map { it.toResponseDTO() },
-            page = page.number,
-            size = page.size,
-            totalElements = page.totalElements,
-            totalPages = page.totalPages
+        return ResponseEntity.ok(
+            transactionService.listTransactions(
+                org.id!!, TransactionFilters(accountId, categoryId, tagId, type, startDate, endDate), pageable, user
+            ).toPagedResponseDTO()
         )
-        return ResponseEntity.ok(response)
     }
 
     @GetMapping("/{id}")
@@ -111,10 +100,9 @@ class TransactionController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<TransactionResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val tx = transactionService.getTransactionById(org.id!!, id, user)
-        return ResponseEntity.ok(tx.toResponseDTO())
+        return ResponseEntity.ok(transactionService.getTransactionById(org.id!!, id, user).toResponseDTO())
     }
 
     @PutMapping("/{id}")
@@ -124,13 +112,14 @@ class TransactionController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<TransactionResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val tx = transactionService.updateTransaction(
-            org.id!!, id, request.amount, request.categoryId,
-            request.transactionDate, request.description, request.tagIds, user
+        return ResponseEntity.ok(
+            transactionService.updateTransaction(
+                org.id!!, id, request.amount, request.categoryId,
+                request.transactionDate, request.description, request.tagIds, user
+            ).toResponseDTO()
         )
-        return ResponseEntity.ok(tx.toResponseDTO())
     }
 
     @DeleteMapping("/{id}")
@@ -139,13 +128,9 @@ class TransactionController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<Void> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         transactionService.deleteTransaction(org.id!!, id, user)
         return ResponseEntity.noContent().build()
     }
-
-    private fun currentUser(userDetails: CustomUserDetails): User =
-        userRepository.findByEmail(userDetails.username)
-            .orElseThrow { AuthenticationException(ErrorMessages.AUTHENTICATED_USER_NOT_FOUND) }
 }

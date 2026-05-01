@@ -1,13 +1,9 @@
 package com.bananaleaf.childcare.trackify.controller
 
-import com.bananaleaf.childcare.trackify.constants.ErrorMessages
-import com.bananaleaf.childcare.trackify.exception.AuthenticationException
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.invitation.InvitationResponseDTO
 import com.bananaleaf.childcare.trackify.model.dto.invitation.InviteRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.invitation.toResponseDTO
-import com.bananaleaf.childcare.trackify.model.entity.User
-import com.bananaleaf.childcare.trackify.repository.UserRepository
 import com.bananaleaf.childcare.trackify.service.InvitationService
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -22,8 +18,7 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class InvitationController(
-    private val invitationService: InvitationService,
-    private val userRepository: UserRepository
+    private val invitationService: InvitationService
 ) {
 
     @PostMapping("/api/organizations/{id}/invitations")
@@ -32,7 +27,7 @@ class InvitationController(
         @Valid @RequestBody request: InviteRequestDTO,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<InvitationResponseDTO> {
-        val invitation = invitationService.inviteUser(id, request.email, request.role, currentUser(userDetails))
+        val invitation = invitationService.inviteUser(id, request.email, request.role, userDetails.getUser())
         return ResponseEntity.status(HttpStatus.CREATED).body(invitation.toResponseDTO())
     }
 
@@ -41,7 +36,7 @@ class InvitationController(
         @PathVariable id: Long,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<List<InvitationResponseDTO>> {
-        val invitations = invitationService.listInvitations(id, currentUser(userDetails))
+        val invitations = invitationService.listInvitations(id, userDetails.getUser())
             .map { it.toResponseDTO() }
         return ResponseEntity.ok(invitations)
     }
@@ -52,7 +47,7 @@ class InvitationController(
         @PathVariable invitationId: Long,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<InvitationResponseDTO> {
-        val invitation = invitationService.resendInvitation(id, invitationId, currentUser(userDetails))
+        val invitation = invitationService.resendInvitation(id, invitationId, userDetails.getUser())
         return ResponseEntity.ok(invitation.toResponseDTO())
     }
 
@@ -62,7 +57,7 @@ class InvitationController(
         @PathVariable invitationId: Long,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<Void> {
-        invitationService.cancelInvitation(id, invitationId, currentUser(userDetails))
+        invitationService.cancelInvitation(id, invitationId, userDetails.getUser())
         return ResponseEntity.noContent().build()
     }
 
@@ -71,7 +66,7 @@ class InvitationController(
         @PathVariable token: String,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<Map<String, Any>> {
-        val mapping = invitationService.acceptInvitation(token, currentUser(userDetails))
+        val mapping = invitationService.acceptInvitation(token, userDetails.getUser())
         return ResponseEntity.ok(mapOf(
             "organizationId" to mapping.organization.id!!,
             "role" to mapping.role.name
@@ -83,11 +78,8 @@ class InvitationController(
         @PathVariable token: String,
         @AuthenticationPrincipal userDetails: CustomUserDetails
     ): ResponseEntity<Map<String, String>> {
-        val invitation = invitationService.declineInvitation(token, currentUser(userDetails))
+        val invitation = invitationService.declineInvitation(token, userDetails.getUser())
         return ResponseEntity.ok(mapOf("status" to invitation.status.name))
     }
 
-    private fun currentUser(userDetails: CustomUserDetails): User =
-        userRepository.findByEmail(userDetails.username)
-            .orElseThrow { AuthenticationException(ErrorMessages.AUTHENTICATED_USER_NOT_FOUND) }
 }

@@ -1,14 +1,10 @@
 package com.bananaleaf.childcare.trackify.controller
 
-import com.bananaleaf.childcare.trackify.constants.ErrorMessages
-import com.bananaleaf.childcare.trackify.exception.AuthenticationException
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.account.AccountResponseDTO
 import com.bananaleaf.childcare.trackify.model.dto.account.CreateAccountRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.account.UpdateAccountRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.account.toResponseDTO
-import com.bananaleaf.childcare.trackify.model.entity.User
-import com.bananaleaf.childcare.trackify.repository.UserRepository
 import com.bananaleaf.childcare.trackify.service.AccountService
 import com.bananaleaf.childcare.trackify.service.OrganizationContextHolder
 import jakarta.servlet.http.HttpServletRequest
@@ -29,8 +25,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/accounts")
 class AccountController(
     private val accountService: AccountService,
-    private val organizationContextHolder: OrganizationContextHolder,
-    private val userRepository: UserRepository
+    private val organizationContextHolder: OrganizationContextHolder
 ) {
 
     @PostMapping
@@ -39,12 +34,10 @@ class AccountController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<AccountResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val account = accountService.createAccount(
-            org.id!!, request.name, request.initialBalance, request.currency, user
-        )
-        return ResponseEntity.status(HttpStatus.CREATED).body(account.toResponseDTO())
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(accountService.createAccount(org.id!!, request.name, request.initialBalance, request.currency, user).toResponseDTO())
     }
 
     @GetMapping
@@ -52,10 +45,9 @@ class AccountController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<List<AccountResponseDTO>> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val accounts = accountService.listAccounts(org.id!!, user)
-        return ResponseEntity.ok(accounts.map { it.toResponseDTO() })
+        return ResponseEntity.ok(accountService.listAccounts(org.id!!, user).map { it.toResponseDTO() })
     }
 
     @GetMapping("/{id}")
@@ -64,10 +56,9 @@ class AccountController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<AccountResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val account = accountService.getAccountById(org.id!!, id, user)
-        return ResponseEntity.ok(account.toResponseDTO())
+        return ResponseEntity.ok(accountService.getAccountById(org.id!!, id, user).toResponseDTO())
     }
 
     @PutMapping("/{id}")
@@ -77,10 +68,9 @@ class AccountController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<AccountResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val account = accountService.updateAccount(org.id!!, id, request.name, user)
-        return ResponseEntity.ok(account.toResponseDTO())
+        return ResponseEntity.ok(accountService.updateAccount(org.id!!, id, request.name, user).toResponseDTO())
     }
 
     @DeleteMapping("/{id}")
@@ -89,13 +79,9 @@ class AccountController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<Void> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         accountService.deleteAccount(org.id!!, id, user)
         return ResponseEntity.noContent().build()
     }
-
-    private fun currentUser(userDetails: CustomUserDetails): User =
-        userRepository.findByEmail(userDetails.username)
-            .orElseThrow { AuthenticationException(ErrorMessages.AUTHENTICATED_USER_NOT_FOUND) }
 }

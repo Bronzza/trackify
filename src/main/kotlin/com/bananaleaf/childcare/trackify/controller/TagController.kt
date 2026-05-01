@@ -1,13 +1,9 @@
 package com.bananaleaf.childcare.trackify.controller
 
-import com.bananaleaf.childcare.trackify.constants.ErrorMessages
-import com.bananaleaf.childcare.trackify.exception.AuthenticationException
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.tag.CreateTagRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.tag.TagResponseDTO
 import com.bananaleaf.childcare.trackify.model.dto.tag.toResponseDTO
-import com.bananaleaf.childcare.trackify.model.entity.User
-import com.bananaleaf.childcare.trackify.repository.UserRepository
 import com.bananaleaf.childcare.trackify.service.OrganizationContextHolder
 import com.bananaleaf.childcare.trackify.service.TagService
 import jakarta.servlet.http.HttpServletRequest
@@ -27,8 +23,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/tags")
 class TagController(
     private val tagService: TagService,
-    private val organizationContextHolder: OrganizationContextHolder,
-    private val userRepository: UserRepository
+    private val organizationContextHolder: OrganizationContextHolder
 ) {
 
     @PostMapping
@@ -37,10 +32,9 @@ class TagController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<TagResponseDTO> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val tag = tagService.createTag(org.id!!, request.name, user)
-        return ResponseEntity.status(HttpStatus.CREATED).body(tag.toResponseDTO())
+        return ResponseEntity.status(HttpStatus.CREATED).body(tagService.createTag(org.id!!, request.name, user).toResponseDTO())
     }
 
     @GetMapping
@@ -48,10 +42,9 @@ class TagController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<List<TagResponseDTO>> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val tags = tagService.listTags(org.id!!, user).map { it.toResponseDTO() }
-        return ResponseEntity.ok(tags)
+        return ResponseEntity.ok(tagService.listTags(org.id!!, user).map { it.toResponseDTO() })
     }
 
     @DeleteMapping("/{id}")
@@ -60,13 +53,9 @@ class TagController(
         @AuthenticationPrincipal userDetails: CustomUserDetails,
         httpRequest: HttpServletRequest
     ): ResponseEntity<Void> {
-        val user = currentUser(userDetails)
+        val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         tagService.deleteTag(org.id!!, id, user)
         return ResponseEntity.noContent().build()
     }
-
-    private fun currentUser(userDetails: CustomUserDetails): User =
-        userRepository.findByEmail(userDetails.username)
-            .orElseThrow { AuthenticationException(ErrorMessages.AUTHENTICATED_USER_NOT_FOUND) }
 }

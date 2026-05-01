@@ -6,7 +6,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.userdetails.UserDetails
 
 class CustomUserDetails(private val user: User) : UserDetails {
-//  our custom logic
     override fun getUsername(): String = user.email
     override fun getPassword(): String = user.passwordHash
 
@@ -18,6 +17,7 @@ class CustomUserDetails(private val user: User) : UserDetails {
     override fun isCredentialsNonExpired() = true
     override fun isEnabled() = true
 
+    fun getUser(): User = user
     fun getId(): Long? = user.id
     fun getDisplayName(): String = user.displayName
 }
