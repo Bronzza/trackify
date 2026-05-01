@@ -1,0 +1,17 @@
+Generate tasks for the next phases of the Expense Tracker API backend.
+
+Context:
+- Phases 1–5 are fully completed
+- Follow the same structure and level of detail as previous tasks.md
+
+Requirements:
+- Break down remaining phases into detailed, actionable tasks
+- Respect dependencies between tasks
+- Mark parallelizable tasks with [P]
+- Include file paths where applicable
+- Keep tasks implementation-ready (not high-level)
+
+Output:
+- Same format as existing tasks.md
+- Group tasks by phase and dependency order
+- Include checkpoints per phase

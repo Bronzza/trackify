@@ -1,0 +1,48 @@
+Cover services from Phase 3–5 with unit tests.
+
+Scope:
+- InvitationService (Phase 3)
+- CategoryService (Phase 5)
+- TagService (Phase 5)
+
+Requirements:
+
+1. Create unit tests using JUnit + Mockito (Kotlin-friendly).
+2. Mock all repositories and external dependencies.
+3. Cover core business logic, including:
+   - happy paths
+   - validation errors
+   - authorization checks
+   - edge cases (duplicates, not found, invalid state)
+
+4. Key scenarios to test:
+
+InvitationService:
+- inviteUser → success, duplicate invitation, already member
+- acceptInvitation → success, expired, wrong user, already accepted
+- declineInvitation → success, invalid state
+- resend/cancel → only for PENDING
+
+CategoryService:
+- createCategory → success, duplicate name, invalid parent
+- listCategories → returns tree structure
+- updateCategory → rename, change parent, prevent cycles
+- deleteCategory → success, not found
+- seedDefaultCategories → creates categories, idempotent
+
+TagService:
+- createTag → success, duplicate
+- listTags → returns all
+- deleteTag → success, not found
+
+5. Use clear test naming:
+   - `methodName_shouldExpectedBehavior_whenCondition`
+
+6. Do NOT:
+- write integration tests
+- hit database
+- use Spring context
+
+Acceptance:
+- All services have meaningful coverage
+- Tests are readable and follow AAA pattern

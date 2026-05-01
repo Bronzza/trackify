@@ -1,0 +1,103 @@
+Update Phase 6 (Transactions) tasks to include missing production-level safeguards and constraints. Do NOT rewrite the whole phase — only extend existing tasks with the following additions.
+
+---
+
+## 1. Update T032 (Flyway migration)
+
+Add DB indexes to support filtering performance:
+
+- Create indexes on Transaction table:
+  - account_id
+  - category_id
+  - transaction_date
+  - transaction_type
+
+---
+
+## 2. Update T034 (Account entity)
+
+Add precision constraints for monetary values:
+
+- Set BigDecimal precision:
+  - balance → precision = 19, scale = 4
+
+---
+
+## 3. Update T035 (Transaction entity)
+
+Add the following:
+
+### Monetary precision
+- amount → BigDecimal with precision = 19, scale = 4
+
+### Idempotency support
+- Add field:
+  - idempotencyKey: String? (nullable)
+  - unique constraint on idempotency_key column
+
+---
+
+## 4. Update T036 (AccountRepository)
+
+Add method:
+
+- findByIdAndOrganizationId(id: Long, orgId: Long): Optional<Account>
+
+This replaces repeated org-scoped account validation logic.
+
+---
+
+## 5. Update T040 (TransactionService) — IMPORTANT
+
+Extend logic with the following validations and rules:
+
+### Currency validation
+- Transaction currency must match account currency
+- For transfers:
+  - fromAccount.currency must equal toAccount.currency
+  - otherwise throw ValidationException ("Cross-currency transfers not supported")
+
+### Amount validation
+- Enforce amount > 0 at service level (in addition to DTO validation)
+
+### BigDecimal normalization
+- Normalize all amounts to scale(2) using HALF_UP rounding before applying balance changes
+
+### Idempotency (basic support)
+- If idempotencyKey is provided:
+  - check if transaction with same key exists
+  - if yes → return existing transaction instead of creating new one
+
+### Transfer integrity
+- Ensure both TRANSFER_OUT and TRANSFER_IN:
+  - have identical amount
+  - share same transferId
+
+### Transfer deletion rule
+- If transaction has transferId:
+  - deleting it must delete BOTH sides of the transfer
+  - reverse balances for both accounts accordingly
+
+### Transactional safety
+- Ensure ALL balance-modifying methods are annotated with @Transactional:
+  - createTransaction
+  - createTransfer
+  - updateTransaction
+  - deleteTransaction
+
+---
+
+## 6. Update T042 (TransactionController)
+
+Ensure pagination is stable:
+
+- Apply default sorting:
+  - Sort by transactionDate DESC
+
+---
+
+## 7. General note (append to Phase 6 Notes section)
+
+- All monetary values must use BigDecimal with defined precision and rounding
+- Cross-currency transfers are not supported in current version
+- Idempotency is supported via optional idempotencyKey field (basic duplicate protection)

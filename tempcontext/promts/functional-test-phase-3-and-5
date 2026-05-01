@@ -1,0 +1,74 @@
+/speckit.execute Generate functional (integration) tests for the following controllers:
+
+- InvitationController (Phase 3)
+- CategoryController (Phase 5)
+- TagController (Phase 5)
+
+Requirements:
+- Use Spring Boot testing framework
+- Use @SpringBootTest + MockMvc
+- Tests must call real HTTP endpoints (no direct method calls)
+- Use H2 in-memory database
+- Load full application context (no slicing)
+
+Authentication:
+- Use real authentication flow:
+  - Register user
+  - Login → obtain JWT
+  - Use JWT in Authorization header for protected endpoints
+
+Test coverage:
+
+InvitationController:
+- Invite user → success
+- Invite duplicate email → 409
+- Accept invitation → success
+- Accept invalid/expired token → 400
+- Accept with wrong user → 403
+- Decline invitation → success
+- Cancel invitation → success
+
+CategoryController:
+- Get categories → returns tree structure
+- Create category → success
+- Create duplicate category → 409
+- Create subcategory → properly nested
+- Update category → success
+- Prevent cyclic parent assignment → 400
+- Delete category → success
+- Delete non-existing → 404
+
+TagController:
+- Create tag → success
+- Create duplicate tag → 409
+- Get tags → returns list
+- Delete tag → success
+- Delete non-existing → 404
+
+Validation:
+- Verify HTTP status codes
+- Verify response body structure and key fields (JSON)
+- Verify category tree structure (parent/children)
+- Verify organization scoping via X-Organization-Id header
+
+Security:
+- Unauthenticated requests → 401
+- Access with missing/invalid X-Organization-Id → 400/403
+
+Mocking:
+- Do NOT mock controllers or services
+- Do NOT mock repositories
+- Only mock truly external integrations (if any)
+
+Test structure:
+- Use Kotlin
+- Use given/when/then naming style
+- Reuse helper methods:
+  - registerAndLogin()
+  - createOrganization()
+  - getAuthHeaders(jwt, orgId)
+
+Acceptance:
+- Tests cover main business flows
+- Tests are readable and deterministic
+- No flaky behavior

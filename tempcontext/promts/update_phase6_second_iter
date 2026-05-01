@@ -1,0 +1,68 @@
+Update Phase 6 (Transactions — US2) in tasks.md to address design gaps, ensure data consistency, and improve production readiness. Keep the existing structure, naming, and sequencing, but apply the following precise modifications:
+
+1. Account Locking with Organization Scope
+- Replace AccountRepository method:
+  `findByIdWithLock(id: Long)`
+  with:
+  `findByIdWithLockAndOrgId(id: Long, orgId: Long)`
+  using `@Lock(PESSIMISTIC_WRITE)` and filtering by both id and organization.id.
+- Update TransactionService to ALWAYS use this method for balance mutations to guarantee org isolation.
+
+2. Transfer Update Handling
+- Explicitly disallow updates to transfer transactions:
+  In `updateTransaction`, if `transferId != null` → throw `ValidationException("Transfers cannot be updated")`.
+- Add this rule clearly in T040.
+
+3. Category Validation Fix
+- Ensure category validation uses:
+  `categoryRepository.findByOrganizationIdAndId(orgId, categoryId)`
+- Enforce that category must belong to the same organization as the transaction.
+
+4. Idempotency Constraint Scope
+- Modify V4 migration:
+  Replace UNIQUE (idempotency_key)
+  with:
+  UNIQUE (organization_id, idempotency_key)
+- Update description in T032 and T040 accordingly.
+
+5. Sorting Flexibility for Transactions
+- Update TransactionController `GET /api/transactions`:
+  Allow dynamic sorting via Pageable instead of hardcoded sort.
+- Keep default sort as `transactionDate DESC` only when client does not specify sorting.
+
+6. BigDecimal Scale Consistency
+- Standardize monetary precision:
+  Use `precision = 19, scale = 2` for both Account.balance and Transaction.amount.
+- Update normalization logic to align with scale = 2.
+
+7. Category Deletion Guard (clarification)
+- Confirm that T038 fully replaces the temporary `@Autowired(required = false)` workaround.
+- Ensure CategoryService strictly blocks deletion if transactions exist.
+
+8. Add Testing Tasks (new group in Phase 6)
+Add a new Group F after controllers:
+
+- Unit tests for TransactionService:
+  - createTransaction (income/expense)
+  - updateTransaction (delta reversal)
+  - deleteTransaction (balance restore)
+- Transfer tests:
+  - createTransfer creates 2 records and updates both balances
+  - deleteTransaction removes both sides
+- Idempotency tests:
+  - duplicate request with same key returns existing transaction
+- Concurrency test (important):
+  - simulate concurrent updates and verify balance correctness
+
+9. Minor Clarifications
+- Explicitly state that:
+  - TRANSFER transactions must have `categoryId = null`
+  - INCOME/EXPENSE must have non-null categoryId
+- Ensure validation rules are centralized and consistent across methods.
+
+Constraints:
+- Do NOT change task numbering (T032–T042)
+- Do NOT change phase structure
+- Only refine and extend existing tasks
+- Keep all existing dependencies intact unless explicitly improved above
+- Maintain Kotlin + Spring Boot + JPA conventions used in earlier phases

@@ -91,6 +91,7 @@ class DataSourceConfig(
      * This bean is explicitly named to avoid conflicts with MyBatis's transaction manager.
      */
     @Bean
+    @Primary
     @Qualifier("transactionManager")
     fun jpaTransactionManager(): PlatformTransactionManager {
         return JpaTransactionManager()

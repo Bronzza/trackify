@@ -1,0 +1,5 @@
+Execute Phase 6 from specs/004-expense-tracker-api/tasks.md.
+
+Scope:
+- Complete tasks T032 → T037 in order, respecting dependencies
+- Follow spec.md, data-model.md, and contracts/

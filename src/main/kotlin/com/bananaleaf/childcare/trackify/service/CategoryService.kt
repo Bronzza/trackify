@@ -15,7 +15,7 @@ import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
-import org.slf4j.LoggerFactory
+import com.bananaleaf.childcare.trackify.repository.TransactionRepository
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
@@ -23,10 +23,9 @@ import java.time.LocalDateTime
 class CategoryService(
     private val categoryRepository: CategoryRepository,
     private val organizationRepository: OrganizationRepository,
-    private val organizationUserMappingRepository: OrganizationUserMappingRepository
+    private val organizationUserMappingRepository: OrganizationUserMappingRepository,
+    private val transactionRepository: TransactionRepository
 ) {
-
-    private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
         private const val CATEGORY_NOT_FOUND = "Category not found"
@@ -118,8 +117,9 @@ class CategoryService(
         val category = categoryRepository.findByOrganizationIdAndId(orgId, id)
             .orElseThrow { NotFoundException(CATEGORY_NOT_FOUND) }
 
-        // Transaction reference guard deferred to Phase 6 (TransactionRepository not yet available).
-        log.warn("Deleting category '${category.name}' (id=$id) without transaction reference guard — enable in Phase 6.")
+        if (transactionRepository.existsByCategoryId(id)) {
+            throw ConflictException("Category is in use by existing transactions")
+        }
 
         categoryRepository.delete(category)
     }

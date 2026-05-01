@@ -1,0 +1,116 @@
+Implement default category seeding for SHARED organizations (business/organizational use case).
+
+Context:
+- Phase 5 (Categories & Tags)
+- Category entity, CategoryType (INCOME, EXPENSE), and CategoryService exist
+- CategoryService.seedDefaultCategories(org, createdBy) is already used during organization creation
+- PERSONAL categories already defined — now extend logic for SHARED organizations
+
+Goal:
+Seed a predefined set of categories for SHARED organizations, aligned with business/accounting structure.
+
+Requirements:
+
+1. Update CategoryService.seedDefaultCategories(org, createdBy):
+   - Add branching by organization.type:
+     - PERSONAL → existing household categories
+     - SHARED → new business categories (defined below)
+   - Keep method idempotent (no duplicates if called multiple times)
+
+2. Category structure (max depth = 2: parent → subcategory):
+
+INCOME:
+
+- Revenue
+  - Product Sales
+  - Service Revenue
+  - Subscription Revenue
+  - Licensing
+
+- Other Income
+  - Grants
+  - Sponsorships
+  - Donations
+
+- Financial Income
+  - Interest Income
+  - Investment Income
+
+
+EXPENSE:
+
+- Payroll & Compensation
+  - Salaries
+  - Bonuses
+  - Contractor Payments
+  - Employee Benefits
+
+- Operations
+  - Office Supplies
+  - Software & SaaS
+  - Equipment
+  - Maintenance
+
+- Marketing & Sales
+  - Advertising
+  - Marketing Tools
+  - Events
+  - Promotions
+
+- Facilities
+  - Rent
+  - Utilities
+  - Internet
+
+- Professional Services
+  - Legal
+  - Accounting
+  - Consulting
+
+- Travel & Transport
+  - Business Travel
+  - Accommodation
+  - Transport
+
+- Financial Expenses
+  - Bank Fees
+  - Loan Interest
+  - Taxes
+
+- IT & Infrastructure
+  - Hosting & Cloud
+  - Domains
+  - Security
+
+- Miscellaneous
+  - General Expenses
+
+3. Implementation details:
+   - Top-level categories:
+     - parentCategory = null
+   - Subcategories:
+     - reference parentCategory
+     - must have same CategoryType as parent
+   - All categories:
+     - linked to organization
+     - createdBy set correctly
+   - Use CategoryRepository for persistence
+
+4. Idempotency:
+   - Before seeding, check if categories already exist for org (e.g. existsByOrganizationId)
+   - Do NOT create duplicates
+
+5. Integration:
+   - Ensure OrganizationService.createSharedOrganization(...) triggers seedDefaultCategories(...)
+   - PERSONAL org creation must remain unaffected
+
+6. Constraints:
+   - Max depth = 2 (no deeper nesting)
+   - No DB schema changes
+   - Respect unique constraint (organization_id, name)
+
+Acceptance criteria:
+- Creating SHARED organization seeds full category tree
+- GET /api/categories returns structured tree
+- Categories grouped correctly under INCOME and EXPENSE
+- No duplicates on repeated calls

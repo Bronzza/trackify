@@ -1,7 +1,7 @@
 # Tasks: Expense Tracker API Backend
 
 **Input**: Design documents from `/specs/004-expense-tracker-api/`  
-**Scope**: Phases 1, 2, 3, and 5 of the implementation plan  
+**Scope**: Phases 1, 2, 3, 5, and 6 of the implementation plan  
 **Prerequisites**: plan.md ✅ · spec.md ✅ · research.md ✅ · data-model.md ✅ · contracts/ ✅
 
 ---
@@ -172,6 +172,70 @@
 
 ---
 
+## Phase 6: Transactions
+
+**User Story**: US2 — Transaction Management (Priority: P2)  
+**Goal**: Core financial tracking — Account CRUD (prerequisite), Transaction CRUD with balance-delta logic, transfer pairs, pagination, and dynamic filtering.
+
+**Independent Test**: Create account → record EXPENSE → verify account balance decremented → update transaction amount → verify balance re-adjusted → delete transaction → verify balance restored → create TRANSFER between two accounts → verify both balances updated atomically → filter transactions by category and date range.
+
+### Group A — can start in parallel immediately after Phase 5 checkpoint
+
+- [x] T032 [P] Create Flyway migration `src/main/resources/db/migration/V4__Add_Transfer_And_Currency.sql` — adds the following to existing tables (never modify V1): on `Transaction`: `transfer_id VARCHAR(36) NULL` (links TRANSFER_OUT + TRANSFER_IN pair by shared UUID), `organization_id INT NULL REFERENCES Organization(organization_id)` (denormalized shortcut; populated on every insert to enable DB-level composite constraint), `idempotency_key VARCHAR(255) NULL`, `UNIQUE KEY uq_transaction_org_idempotency_key (organization_id, idempotency_key)` (scopes idempotency per org so the same client key can be reused across different organizations); on `Account`: `currency CHAR(3) NOT NULL DEFAULT 'USD'` (data-model requirement absent from V1); performance indexes on `Transaction`: `CREATE INDEX idx_transaction_account_id ON Transaction(account_id)`, `CREATE INDEX idx_transaction_category_id ON Transaction(category_id)`, `CREATE INDEX idx_transaction_date ON Transaction(transaction_date)`, `CREATE INDEX idx_transaction_type ON Transaction(transaction_type)`
+- [x] T033 [P] Create `TransactionType` enum (`INCOME`, `EXPENSE`, `TRANSFER_OUT`, `TRANSFER_IN`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/TransactionType.kt`
+
+### Group B — depends on Group A
+
+- [x] T034 [US2] Create `Account` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Account.kt` — maps to `Account` DB table; fields: `id` (Long PK, `@Column(name = "account_id")`), `organization` (ManyToOne → Organization, `@JoinColumn(name = "organization_id")`), `name` (String, max 100, not null), `balance` (BigDecimal, `@Column(name = "balance", precision = 19, scale = 2)`, default `BigDecimal.ZERO` — precision 19 accommodates large sums; scale 2 matches cent-level monetary arithmetic — consistent with single-currency v1 scope), `currency` (String, max 3, not null, `@Column(name = "currency")` — added by V4 migration), `createdBy` (ManyToOne → User, nullable, `@JoinColumn(name = "created_by")`), `updatedBy` (ManyToOne → User, nullable, `@JoinColumn(name = "updated_by")`), `createdAt` (LocalDateTime, `@Column(updatable = false)`, auto-set), `updatedAt` (LocalDateTime, auto-set). Depends on T032.
+- [x] T035 [P] [US2] Create `Transaction` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Transaction.kt` — maps to `Transaction` DB table; fields: `id` (Long PK, `@Column(name = "transaction_id")`), `account` (ManyToOne → Account, not null, `@JoinColumn(name = "account_id")`), `type` (TransactionType, `@Column(name = "transaction_type")`, `@Enumerated(EnumType.STRING)`), `amount` (BigDecimal, not null, `@Column(name = "amount", precision = 19, scale = 2)` — scale 2 aligns with Account.balance; both use cent-level precision), `currency` (String, nullable, `@Column(name = "currency_code")`), `category` (ManyToOne → Category, nullable, `@JoinColumn(name = "category_id")` — **must be non-null for INCOME/EXPENSE; must be null for TRANSFER_OUT/TRANSFER_IN** — validated in TransactionService), `transferId` (String, nullable, `@Column(name = "transfer_id")` — shared UUID between TRANSFER_OUT + TRANSFER_IN pair; if non-null, the transaction is part of a linked pair and cannot be updated independently), `organization` (ManyToOne → Organization, nullable, `@JoinColumn(name = "organization_id")` — denormalized from `account.organization`; populated on every create to enable the DB-level composite unique constraint on `(organization_id, idempotency_key)`), `idempotencyKey` (String, nullable, `@Column(name = "idempotency_key")` — client-supplied key for duplicate-request protection; uniqueness enforced by `UNIQUE KEY uq_transaction_org_idempotency_key (organization_id, idempotency_key)` in V4 migration), `transactionDate` (LocalDate, not null, `@Column(name = "transaction_date")`), `description` (String, nullable, max 500), `tags` (`@ManyToMany` via `@JoinTable(name = "TransactionTagMapping", joinColumns = [@JoinColumn(name = "transaction_id")], inverseJoinColumns = [@JoinColumn(name = "tag_id")])`), `isRecurringInstance` (Boolean, default false, `@Column(name = "is_recurring_instance")`), `recurringScheduleId` (Long, nullable, `@Column(name = "recurring_schedule_id")`), `createdBy` (ManyToOne → User, nullable), `updatedBy` (ManyToOne → User, nullable), `createdAt` (LocalDateTime, auto-set, non-updatable), `updatedAt` (LocalDateTime, auto-set). Depends on T033, T034.
+
+### Group C — depends on Group B
+
+- [x] T036 [P] [US2] Create `AccountRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/AccountRepository.kt` — extend `JpaRepository<Account, Long>`; add: `findByOrganizationId(orgId: Long): List<Account>`, `findByOrganizationIdAndId(orgId: Long, id: Long): Optional<Account>`, `findByIdAndOrganizationId(id: Long, orgId: Long): Optional<Account>` (org-scoped single-account lookup used by service to replace repeated manual membership + exists checks), `existsByOrganizationIdAndId(orgId: Long, id: Long): Boolean`, `@Lock(LockModeType.PESSIMISTIC_WRITE) @Query("SELECT a FROM Account a WHERE a.id = :id AND a.organization.id = :orgId") findByIdWithLockAndOrgId(@Param("id") id: Long, @Param("orgId") orgId: Long): Optional<Account>` — the org-scoped lock variant is required for all balance mutations; filtering by both `id` and `organization.id` guarantees org isolation even within a locked row (prevents cross-org balance mutations if an id is somehow passed from a different org context). Depends on T034.
+- [x] T037 [P] [US2] Create `TransactionRepository` in `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/TransactionRepository.kt` — extend `JpaRepository<Transaction, Long>` **and** `JpaSpecificationExecutor<Transaction>` (enables dynamic multi-filter queries without custom JPQL); add named query methods: `findByIdAndAccountOrganizationId(id: Long, orgId: Long): Optional<Transaction>`, `existsByAccountId(accountId: Long): Boolean` (account deletion guard), `existsByCategoryId(categoryId: Long): Boolean` (category deletion guard — replaces the T029 `required=false` workaround), `findByOrganizationIdAndIdempotencyKey(orgId: Long, key: String): Optional<Transaction>` (org-scoped idempotency duplicate check — same key in different orgs is allowed), `findByTransferIdAndIdNot(transferId: String, excludeId: Long): Optional<Transaction>` (finds the paired transaction when deleting one side of a transfer). Depends on T035.
+- [x] T038 [US2] Update `CategoryService.deleteCategory` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/CategoryService.kt` — fully remove the `@Autowired(required = false)` `TransactionRepository` field and any null-guard around the deletion check (this workaround was added in T029 to keep the service compilable before Transaction existed; it must be completely replaced, not kept alongside); inject `TransactionRepository` via primary constructor (Kotlin constructor injection); update `deleteCategory` to unconditionally call `transactionRepository.existsByCategoryId(id)` — if true, throw `ConflictException("Category is in use by existing transactions")` and abort deletion; verify no null-check or early-return remains that would allow deletion to proceed if TransactionRepository somehow returns null or is unavailable. Depends on T037.
+
+### Group D — depends on Group C
+
+- [x] T039 [US2] Create `AccountService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/AccountService.kt` — implement:
+  - `createAccount(orgId, name, initialBalance, currency, currentUser)` — validates org membership via `OrganizationContextHolder`; sets `balance = initialBalance` (default `0` if null); defaults `currency` to `"USD"` if blank; persists Account
+  - `listAccounts(orgId, currentUser)` — validates membership; returns all accounts for org via `accountRepository.findByOrganizationId(orgId)`
+  - `getAccountById(orgId, id, currentUser)` — validates membership; throws `NotFoundException` if `accountRepository.findByOrganizationIdAndId(orgId, id)` returns empty
+  - `updateAccount(orgId, id, name, currentUser)` — requires OWNER or ADMIN via `OrganizationSecurityService`; throws `NotFoundException` if not found; updates name; persists
+  - `deleteAccount(orgId, id, currentUser)` — requires OWNER or ADMIN; throws `ConflictException("Account has associated transactions")` if `transactionRepository.existsByAccountId(id)` is true; deletes
+  Depends on T036, T037.
+- [x] T040 [US2] Create `TransactionService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/TransactionService.kt` — implement all transaction business logic; annotate ALL balance-modifying methods (`createTransaction`, `createTransfer`, `updateTransaction`, `deleteTransaction`) with `@Transactional`; all balance mutations must use `accountRepository.findByIdWithLockAndOrgId(id, orgId)` (org-scoped pessimistic write lock — guarantees org isolation and prevents concurrent balance corruption simultaneously):
+  - **Amount pre-processing** (extract as private helper, call at the start of every write method): validate `amount > BigDecimal.ZERO` at service level even if DTO validation passed (`ValidationException("Amount must be positive")`); normalize to scale 2 — `val normalizedAmount = amount.setScale(2, RoundingMode.HALF_UP)` — use `normalizedAmount` for all balance math
+  - **Category enforcement rule** (apply consistently across `createTransaction` and `updateTransaction`): for INCOME/EXPENSE — `categoryId` must be non-null; validate category belongs to org via `categoryRepository.findByOrganizationIdAndId(orgId, categoryId)` and throw `NotFoundException("Category not found in organization")` if absent; for TRANSFER_OUT/TRANSFER_IN — `categoryId` must be null, throw `ValidationException("Transfer transactions must not have a category")` if provided
+  - **Idempotency check** (apply in `createTransaction` before any other logic): if `idempotencyKey` is non-null, call `transactionRepository.findByOrganizationIdAndIdempotencyKey(orgId, idempotencyKey)`; if present, return existing transaction immediately without creating a new one
+  - `createTransaction(orgId, accountId, type, amount, categoryId?, transactionDate, description?, tagIds?, idempotencyKey?, currentUser)` `@Transactional`: apply idempotency check first; load account via `accountRepository.findByIdAndOrganizationId` (`NotFoundException`); apply category enforcement rule; validate all tagIds belong to org (`NotFoundException` for unknown tag); normalize amount; acquire lock via `findByIdWithLockAndOrgId`; set `transaction.currency = account.currency` (currency is never user-supplied — always derived from the account); apply balance delta (INCOME: `+= normalizedAmount`, EXPENSE: `-= normalizedAmount`); set `transaction.organization = account.organization` (for composite idempotency constraint); persist Transaction and updated account
+  - `createTransfer(orgId, fromAccountId, toAccountId, amount, transactionDate, description?, currentUser)` `@Transactional`: validate `fromAccountId ≠ toAccountId` (`ValidationException`); load both accounts via `findByIdAndOrganizationId` (`NotFoundException` if either missing); validate `fromAccount.currency == toAccount.currency`, else throw `ValidationException("Cross-currency transfers not supported")`; normalize amount; generate UUID `transferId`; acquire locks on both accounts via `findByIdWithLockAndOrgId`; create TRANSFER_OUT row (fromAccount, `-= normalizedAmount`, `transferId`, `category = null`) and TRANSFER_IN row (toAccount, `+= normalizedAmount`, same `transferId`, `category = null`) — both rows share identical `amount` and `transferId`; set `organization` on both rows; return `Pair<Transaction, Transaction>`
+  - `listTransactions(orgId, filters, pageable, currentUser)`: validate membership; build `Specification<Transaction>` from non-null filters (`organization.id = orgId`, plus optional: `account.id`, `category.id`, `tags.id`, `type`, `transactionDate >= startDate`, `transactionDate <= endDate`); return `Page<Transaction>` from `transactionRepository.findAll(spec, pageable)`
+  - `getTransactionById(orgId, id, currentUser)`: validate membership; throw `NotFoundException` if not found in org
+  - `updateTransaction(orgId, id, updatedFields, currentUser)` `@Transactional`: **if `transaction.transferId != null` → immediately throw `ValidationException("Transfers cannot be updated — delete and recreate instead")`**; validate membership; load existing transaction; normalize new amount if provided; apply category enforcement rule for updated values; reverse previous balance impact via `findByIdWithLockAndOrgId(oldAccount.id, orgId)` (INCOME: `-= oldNormalizedAmount`, EXPENSE: `+= oldNormalizedAmount`); if account changed, load new account via `findByIdAndOrganizationId`, validate currencies match; acquire lock on new account and apply new balance delta; persist
+  - `deleteTransaction(orgId, id, currentUser)` `@Transactional`: validate membership; load transaction; if `transferId` is non-null — load paired row via `transactionRepository.findByTransferIdAndIdNot(transferId, id)` (`NotFoundException` if missing — indicates data corruption); acquire org-scoped locks on both accounts via `findByIdWithLockAndOrgId`; reverse both balances (TRANSFER_OUT account `+= amount`, TRANSFER_IN account `-= amount`); delete both rows atomically; if `transferId` is null — acquire lock on account via `findByIdWithLockAndOrgId`; reverse balance delta (INCOME: `-= normalizedAmount`, EXPENSE: `+= normalizedAmount`); delete single row
+  Depends on T036, T037, T039; also injects `CategoryRepository` (available from T027) for category org-scope validation and `TagRepository` (available from T026) for tag org-scope validation.
+
+### Group E — depends on Group D
+
+- [x] T041 [P] [US2] Create account DTOs and `AccountController` — create DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/account/`: `CreateAccountRequestDTO` (`@NotBlank name: String`, `initialBalance: BigDecimal = BigDecimal.ZERO`, `currency: String = "USD"`), `UpdateAccountRequestDTO` (`@NotBlank name: String`), `AccountResponseDTO` (id, name, balance, currency, organizationId); create `AccountController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/AccountController.kt` implementing per contracts/api-endpoints.md: `POST /api/accounts` → 201, `GET /api/accounts` → 200, `GET /api/accounts/{id}` → 200, `PUT /api/accounts/{id}` → 200, `DELETE /api/accounts/{id}` → 204; all endpoints resolve org via `OrganizationContextHolder`. Depends on T039.
+- [x] T042 [US2] Create transaction DTOs and `TransactionController` — create DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/transaction/`: `CreateTransactionRequestDTO` (`@NotNull accountId: Long`, `@NotNull type: TransactionType`, `@Positive @NotNull amount: BigDecimal`, `categoryId: Long?`, `@NotNull transactionDate: LocalDate`, `description: String? (max 500)`, `tagIds: List<Long>?`, `idempotencyKey: String?`), `CreateTransferRequestDTO` (`@NotNull fromAccountId: Long`, `@NotNull toAccountId: Long`, `@Positive @NotNull amount: BigDecimal`, `@NotNull transactionDate: LocalDate`, `description: String?`), `UpdateTransactionRequestDTO` (`amount: BigDecimal?`, `categoryId: Long?`, `transactionDate: LocalDate?`, `description: String?`, `tagIds: List<Long>?`), `TransactionResponseDTO` (id, accountId, type, amount, currency, categoryId, transferId, transactionDate, description, tagIds: List<Long>, isRecurringInstance, createdAt), `TransferResponseDTO` (transferId, `out`: TransactionResponseDTO, `in`: TransactionResponseDTO), `PagedTransactionResponseDTO` (content: List<TransactionResponseDTO>, page, size, totalElements, totalPages); create `TransactionController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/TransactionController.kt` with endpoints: `POST /api/transactions`, `POST /api/transactions/transfer` → 201 with TransferResponseDTO, `GET /api/transactions` (query params: `startDate: LocalDate?`, `endDate: LocalDate?`, `categoryId: Long?`, `tagId: Long?`, `type: TransactionType?`, `accountId: Long?`, `page: Int = 0`, `size: Int = 20`, `sort: String = "transactionDate,desc"`; resolve via Spring MVC `Pageable` argument with `@PageableDefault(size = 20, sort = ["transactionDate"], direction = Sort.Direction.DESC)` — allows clients to override sort field and direction via `?sort=amount,asc` while defaulting to `transactionDate DESC`), `GET /api/transactions/{id}`, `PUT /api/transactions/{id}`, `DELETE /api/transactions/{id}` → 204; all endpoints resolve org via `OrganizationContextHolder`. Depends on T040, T041.
+
+**Checkpoint**: Build passes (`./gradlew build`). Flyway V4 applies cleanly. `POST /api/accounts` creates account with default balance 0. `POST /api/transactions` with `type=EXPENSE` decrements account balance. `PUT /api/transactions/{id}` with a new amount fully reverses old delta and re-applies new delta — account balance reflects only the updated amount. `DELETE /api/transactions/{id}` restores account balance to pre-transaction value. `POST /api/transactions/transfer` updates both fromAccount and toAccount balances atomically. `GET /api/transactions?categoryId=3&startDate=2026-04-01&endDate=2026-04-30` returns a paginated response with correct `totalElements`. Deleting an account that has transactions returns 409. Deleting a category that has transactions returns 409 (CategoryService deferred guard now active via T038). Attempting to `PUT /api/transactions/{id}` on a transfer transaction returns 400.
+
+### Out of Scope — ScheduledTransaction (FR-023)
+
+The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET, GET/{id}, PUT/{id}, DELETE/{id}) and `research.md` decision #10 confirms recurring transactions are supported in v1 as a "persistence + API feature, but without background execution." However, `ScheduledTransaction` entity, `ScheduleFrequency` enum, `ScheduledTransactionRepository`, `ScheduledTransactionService`, and `ScheduledTransactionController` are **intentionally deferred to a future phase** after Phase 6 is stable. The `Transaction` entity already carries `isRecurringInstance` and `recurringScheduleId` fields (T035) to remain forward-compatible. FR-023 uses MAY (not MUST), so deferral does not violate the spec. When implementing: create `ScheduleFrequency` enum alongside the entity, note that no background scheduler is wired in v1.
+
+### Group F — depends on Group E (test tasks)
+
+- [x] T043 [P] [US2] Write unit tests for `TransactionService` core CRUD in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/TransactionServiceTest.kt` — use `@ExtendWith(MockitoExtension::class)`, mock `AccountRepository`, `TransactionRepository`, `CategoryRepository`, `TagRepository`, `OrganizationContextHolder`; cover: `createTransaction` with type=INCOME verifies `account.balance += amount` and transaction persisted; `createTransaction` with type=EXPENSE verifies `account.balance -= amount`; `updateTransaction` verifies old delta reversed then new delta applied (test: change amount from 100 to 150, verify balance changes by net +50 not +150); `deleteTransaction` verifies balance restored to pre-transaction value; `updateTransaction` with `transferId != null` throws `ValidationException`; `createTransaction` with INCOME and null `categoryId` throws `ValidationException`; `createTransaction` with TRANSFER type and non-null `categoryId` throws `ValidationException`. Depends on T040.
+- [x] T044 [P] [US2] Write unit tests for transfer operations in `TransactionServiceTest.kt` — `createTransfer` creates exactly 2 `Transaction` rows (TRANSFER_OUT and TRANSFER_IN) sharing the same non-null `transferId`; `createTransfer` applies `-= amount` to fromAccount balance and `+= amount` to toAccount balance; `deleteTransaction` on a TRANSFER_OUT row loads paired TRANSFER_IN via `findByTransferIdAndIdNot` and deletes both; both accounts' balances are correctly reversed on paired delete; `createTransfer` with `fromAccount.currency != toAccount.currency` throws `ValidationException`. Depends on T040.
+- [x] T045 [P] [US2] Write unit tests for idempotency in `TransactionServiceTest.kt` — `createTransaction` with a non-null `idempotencyKey` that already exists in `transactionRepository.findByOrganizationIdAndIdempotencyKey` returns the existing transaction without calling `save`; `createTransaction` with the same `idempotencyKey` in a different org (different `orgId`) creates a new transaction (confirming org-scoped uniqueness); `createTransaction` with `idempotencyKey = null` skips the idempotency check entirely. Depends on T040.
+- [x] T046 [US2] Write an integration test for concurrent balance updates in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/TransactionServiceConcurrencyTest.kt` — extend `AbstractIntegrationTest`; set up one account with initial balance `1000.00`; launch 10 concurrent threads each calling `transactionService.createTransaction(... EXPENSE, amount=10.00 ...)`; use `CountDownLatch` to start all threads simultaneously; after all complete, assert `account.balance == 0.00` (no lost updates) — this test verifies the pessimistic write lock in `findByIdWithLockAndOrgId` prevents race conditions. Depends on T040.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -194,6 +258,15 @@ Phase 3 (Invitations — US4)       Phase 5 (Categories & Tags — US5)
   ├── T020                   |      ├── T029                ← depends on T027
   └── T021, T022         ←—+|      ├── T030                ← depends on T028
                 (both depend on Phase 2) └── T031           ← depends on T029
+              ↓ (both Phase 3 and Phase 5 must complete)
+Phase 6 (Transactions — US2)
+  ├── T032, T033              ← parallel, no deps (migration + enum)
+  ├── T034, T035              ← parallel, depend on T032/T033
+  ├── T036, T037              ← parallel, depend on T034/T035
+  ├── T038                    ← depends on T037 (fix CategoryService guard)
+  ├── T039, T040              ← T039 parallel after T036/T037; T040 after T036/T037/T039
+  ├── T041, T042              ← T041 parallel after T039; T042 after T040/T041
+  └── T043, T044, T045        ← parallel unit tests after T040; T046 depends on T040
 ```
 
 ### Task-Level Dependencies
@@ -231,6 +304,21 @@ Phase 3 (Invitations — US4)       Phase 5 (Categories & Tags — US5)
 | T029 | T027 | T030 |
 | T030 | T028 | T029 |
 | T031 | T029 | — |
+| T032 | — | T033 |
+| T033 | — | T032 |
+| T034 | T032 | T035 |
+| T035 | T033, T034 | — |
+| T036 | T034 | T037, T038 |
+| T037 | T035 | T036, T038 |
+| T038 | T037 | — |
+| T039 | T036, T037 | — |
+| T040 | T036, T037, T039 | — |
+| T041 | T039 | — |
+| T042 | T040, T041 | — |
+| T043 | T040 | T044, T045 |
+| T044 | T040 | T043, T045 |
+| T045 | T040 | T043, T044 |
+| T046 | T040 | — |
 
 ---
 
@@ -309,6 +397,46 @@ Task T029: Fully implement CategoryService        Task T030: Create TagControlle
 Task T031: Create CategoryController
 ```
 
+### Phase 6 — Group A (launch together)
+
+```
+Task T032: Create V4 Flyway migration (transfer_id + currency)
+Task T033: Create TransactionType enum
+```
+
+### Phase 6 — Group B (after Group A)
+
+```
+Task T034: Create Account entity
+Task T035: Create Transaction entity   ← parallel with T034
+```
+
+### Phase 6 — Group C (after Group B)
+
+```
+Task T036: Create AccountRepository (with pessimistic lock query)
+Task T037: Create TransactionRepository (with JpaSpecificationExecutor)   ← parallel with T036
+Task T038: Fix CategoryService deletion guard (needs T037)
+```
+
+### Phase 6 — Group D and E (mostly sequential)
+
+```
+Task T039: Create AccountService     ← after T036, T037
+Task T040: Create TransactionService ← after T036, T037, T039
+  ↓                                      ↓
+Task T041: Create AccountController  Task T042: Create TransactionController (needs T040, T041)
+```
+
+### Phase 6 — Group F (unit + concurrency tests, after T040)
+
+```
+Task T043: TransactionService unit tests (CRUD + validation)   ← parallel
+Task T044: TransactionService transfer tests                   ← parallel
+Task T045: TransactionService idempotency tests                ← parallel
+Task T046: Concurrency integration test (CountDownLatch)       ← after T043/T044 complete
+```
+
 ---
 
 ## Implementation Strategy
@@ -324,7 +452,8 @@ Task T031: Create CategoryController
 1. Phase 1 complete → foundation ready for all org-scoped features
 2. Phase 2 complete → shared org management functional; unblocks Phases 3, 5 (can run in parallel)
 3. Phase 3 complete → invitation flow live; Phase 5 complete → category/tag management live
-4. Each phase adds one independently testable capability without breaking previous phases
+4. Phase 6 complete → core value proposition delivered: users can record, update, and delete financial transactions with live account balance tracking
+5. Each phase adds one independently testable capability without breaking previous phases
 
 ### Parallel Team Opportunity (Phases 3 and 5)
 
@@ -336,15 +465,48 @@ Phase 2 complete
     └── Developer B: Phase 5 (T023/T024 → T025/T026 → T027/T028 → T029 → T030 → T031)
 ```
 
+### Phase 6 Internal Parallelism
+
+Within Phase 6, Groups A, B, and C offer meaningful parallelism:
+
+```
+Phase 5 + Phase 3 complete
+    ↓
+T032 (migration) ── T033 (enum)                   ← Group A, launch together
+    ↓
+T034 (Account entity) ── T035 (Transaction entity) ← Group B, parallel
+    ↓
+T036 (AccountRepository) ── T037 (TransactionRepository) ← Group C, parallel
+                         └── T038 (Fix CategoryService)  ← sequential after T037
+    ↓
+T039 (AccountService)                              ← Group D start
+    ↓
+T040 (TransactionService)                          ← Group D end (heaviest task)
+    ↓
+T041 (AccountController) ── T042 (TransactionController) ← Group E, T041 parallel
+```
+
 ---
 
 ## Notes
 
 - `[P]` marks tasks that operate on different files and can run in parallel
-- `[US3]` maps to User Story 3, `[US4]` to User Story 4, `[US5]` to User Story 5 (priorities from spec.md)
+- `[US3]` maps to User Story 3, `[US4]` to User Story 4, `[US5]` to User Story 5, `[US2]` to User Story 2 (priorities from spec.md)
 - The `CategoryService` stub in T016 is intentionally minimal — T029 replaces it with the full implementation
-- T029's deletion guard uses `@Autowired(required = false)` on `TransactionRepository` — this means the guard is safely skipped until Phase 6 creates the entity; no compilation failure
+- T029's deletion guard uses `@Autowired(required = false)` on `TransactionRepository` — this means the guard is safely skipped until Phase 6 creates the entity; T038 replaces this with a proper required injection
 - Phase 3 and Phase 5 have no inter-dependency and can run in parallel after Phase 2
 - All request DTOs must use `@NotBlank`, `@NotNull`, `@Positive`, `@Email` as appropriate; controllers must annotate params with `@Valid` to trigger `GlobalExceptionHandler`'s validation error mapping
-- Never modify `V1__Initial_Schema.sql` — V2 migration must be a new file
+- Never modify `V1__Initial_Schema.sql` — migrations must always be new files (V2, V3, V4…)
 - The `Invitation` entity maps to the `OrganizationInvite` table (V1 name) — verify column names match before persisting
+- The V4 migration adds to `Transaction`: `transfer_id VARCHAR(36) NULL`, `organization_id INT NULL` (denormalized for idempotency constraint), `idempotency_key VARCHAR(255) NULL`, `UNIQUE KEY uq_transaction_org_idempotency_key (organization_id, idempotency_key)`, and 4 performance indexes (`account_id`, `category_id`, `transaction_date`, `transaction_type`); adds to `Account`: `currency CHAR(3) NOT NULL DEFAULT 'USD'`
+- All balance mutations in `TransactionService` must acquire a pessimistic write lock via `accountRepository.findByIdWithLockAndOrgId(id, orgId)` to prevent concurrent balance corruption (SC-006); the org filter in the lock query also enforces org isolation at the row-lock level
+- `updateTransaction` must fully reverse the previous balance impact before applying new values — this covers amount changes, type changes, and account changes in a single atomic operation
+- `createTransfer` creates TRANSFER_OUT + TRANSFER_IN as two separate `Transaction` rows sharing the same UUID `transferId`; both rows are persisted in a single `@Transactional` call
+- `TransactionRepository` extends `JpaSpecificationExecutor<Transaction>` to enable dynamic multi-filter queries without custom JPQL per filter combination
+- The `Account` entity does not have a `currency` column in V1; V4 migration adds it with `DEFAULT 'USD'` to be backward-compatible with existing rows
+- All monetary values (Account.balance, Transaction.amount) use `BigDecimal` with `precision = 19, scale = 2` in JPA mappings — scale 2 aligns with cent-level monetary arithmetic in single-currency v1; all service-layer balance deltas normalize amounts to scale 2 with `RoundingMode.HALF_UP` before application
+- Cross-currency transfers are not supported in v1 — `createTransfer` validates `fromAccount.currency == toAccount.currency` and throws `ValidationException("Cross-currency transfers not supported")` if they differ
+- Idempotency is scoped per organization: the same `idempotencyKey` value may be reused in different orgs — the V4 migration enforces `UNIQUE(organization_id, idempotency_key)` at the DB level; `Transaction.organization` is a denormalized FK populated on every insert to enable this constraint
+- Transfer transactions (`transferId != null`) are immutable: `updateTransaction` throws `ValidationException("Transfers cannot be updated")` immediately; to correct a transfer, delete both sides (which happens atomically) and recreate
+- INCOME/EXPENSE transactions must have a non-null `categoryId` that belongs to the same organization; TRANSFER_OUT/TRANSFER_IN must have `categoryId = null` — both rules are centralized in a private category enforcement helper in `TransactionService` and called from both `createTransaction` and `updateTransaction`
+- All four balance-modifying methods use `accountRepository.findByIdWithLockAndOrgId(id, orgId)` — the org filter in the lock query is a defense-in-depth measure that prevents a compromised `orgId` from locking and mutating an account in a different organization

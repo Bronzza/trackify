@@ -3,7 +3,23 @@
     "allow": [
       "PowerShell(& \".specify/extensions/git/scripts/powershell/create-new-feature.ps1\" -Json -ShortName \"expense-tracker-api\" \"We are building an API-only backend service for an expense tracking application that enables users to manage both expenses and incomes\")",
       "Bash(powershell.exe *)",
-      "Bash(./gradlew build *)"
+      "Bash(./gradlew build *)",
+      "Bash(./gradlew dependencies *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(./gradlew test *)",
+      "Bash(xargs grep *)",
+      "Bash(xargs cat *)",
+      "Bash(./gradlew cleanTest *)",
+      "Bash(./gradlew clean *)",
+      "Bash(grep *)",
+      "Bash(git stash *)",
+      "Bash(./gradlew compileKotlin)",
+      "Bash(./gradlew compileKotlin --info)",
+      "Bash(awk '$1 > 1 {print $0}')",
+      "Bash(Get-ChildItem -Path \"C:\\\\Projects\\\\trackify\" -Recurse -Directory)",
+      "Bash(Select-Object -First 20)",
+      "Bash(Format-Table FullName)"
     ]
   },
   "outputStyle": "Explanatory",

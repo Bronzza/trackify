@@ -13,6 +13,7 @@ import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
+import com.bananaleaf.childcare.trackify.repository.TransactionRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -33,6 +34,7 @@ class CategoryServiceTest {
     @Mock lateinit var categoryRepository: CategoryRepository
     @Mock lateinit var organizationRepository: OrganizationRepository
     @Mock lateinit var organizationUserMappingRepository: OrganizationUserMappingRepository
+    @Mock lateinit var transactionRepository: TransactionRepository
 
     @InjectMocks lateinit var categoryService: CategoryService
 
@@ -230,10 +232,21 @@ class CategoryServiceTest {
         stubMember()
         val cat = category(1L, "Housing", CategoryType.EXPENSE)
         whenever(categoryRepository.findByOrganizationIdAndId(10L, 1L)).thenReturn(Optional.of(cat))
+        whenever(transactionRepository.existsByCategoryId(1L)).thenReturn(false)
 
         categoryService.deleteCategory(10L, 1L, user)
 
         verify(categoryRepository).delete(cat)
+    }
+
+    @Test
+    fun `deleteCategory_shouldThrowConflictException_whenCategoryIsInUseByTransactions`() {
+        stubMember()
+        val cat = category(1L, "Housing", CategoryType.EXPENSE)
+        whenever(categoryRepository.findByOrganizationIdAndId(10L, 1L)).thenReturn(Optional.of(cat))
+        whenever(transactionRepository.existsByCategoryId(1L)).thenReturn(true)
+
+        assertThrows<ConflictException> { categoryService.deleteCategory(10L, 1L, user) }
     }
 
     @Test
