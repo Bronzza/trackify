@@ -1,0 +1,143 @@
+You are working on an existing spec-kit project.
+
+Your task is to UPDATE the existing tasks.md for the feature:
+"Expense Tracker API Backend"
+
+Context:
+- The implementation plan (plan.md) has been refined.
+- We introduced important architectural changes for Budget and Goal logic.
+- You must MODIFY existing tasks, not recreate from scratch.
+- Keep task numbering consistent where possible, but adjust/add/remove tasks as needed.
+
+---
+
+## Key Changes You MUST Reflect in tasks.md
+
+### 1. Budget Logic Changes
+
+Budgets are no longer simple single-category entities.
+
+#### New behavior:
+- Budget supports MULTIPLE categories
+- Budget can also include MANUALLY linked transactions
+- Budget spending is ALWAYS computed dynamically (no stored field)
+
+#### Required DB changes:
+Add tasks for:
+- Create `BudgetCategoryMapping` table
+    (budget_id, category_id)
+
+- Create `BudgetTransactionMapping` table
+    (budget_id, transaction_id)
+
+#### Required service logic:
+Update/add tasks for:
+- BudgetService:
+    - create/update budget with multiple categories
+    - add/remove category from budget
+    - manually link/unlink transaction to budget
+    - compute currentSpending using:
+        - transactions by category
+        - + manually linked transactions (distinct)
+
+#### Important constraints:
+- Only EXPENSE transactions affect budget
+- Avoid double counting (category + manual mapping)
+- Budget calculation must be done via MyBatis query
+
+#### MyBatis:
+Add/adjust tasks for:
+- Query to compute budget spending:
+    - sum EXPENSE transactions
+    - filter by date range
+    - include:
+        - category-based transactions
+        - manually linked transactions
+    - ensure DISTINCT transactions
+
+---
+
+### 2. Goal Logic Changes
+
+Goal should NOT store `current_saved_amount`.
+
+#### New behavior:
+- Goal progress is derived from linked transactions
+- Only manually linked transactions contribute to goal
+
+#### Required DB changes:
+Add tasks for:
+- Create `GoalTransactionMapping` table
+    (goal_id, transaction_id)
+
+#### Required service logic:
+Update/add tasks for:
+- GoalService:
+    - link/unlink transaction to goal
+    - compute current saved amount dynamically (SUM)
+    - compute goal status:
+        - ACTIVE
+        - ACHIEVED
+        - EXPIRED
+
+#### Important constraints:
+- Only INCOME transactions should be allowed for goals
+- Validation required when linking transactions
+
+---
+
+### 3. Remove outdated logic
+
+You MUST:
+- Remove tasks that:
+    - store `current_spending` in Budget
+    - store/update `current_saved_amount` in Goal
+- Replace them with computed-query-based logic
+
+---
+
+### 4. Transaction Integration Updates
+
+Update tasks in TransactionService:
+
+- Ensure transactions:
+    - can be linked to budgets manually (via BudgetTransactionMapping)
+    - can be linked to goals manually (via GoalTransactionMapping)
+
+- No automatic linking logic required
+
+---
+
+### 5. Testing Updates
+
+Add/update tasks for:
+
+#### Budget:
+- test multi-category aggregation
+- test manual transaction linking
+- test no double counting
+- test EXPENSE-only enforcement
+
+#### Goal:
+- test manual linking only
+- test INCOME-only validation
+- test computed progress
+- test goal status calculation
+
+---
+
+### 6. Keep Existing Structure
+
+- Keep phase-based structure (Phase 1–8)
+- Update Phase 7 (Budgets & Goals) heavily
+- Add DB migration tasks under appropriate phase
+- Keep consistency with plan.md
+
+---
+
+## Output Requirements
+
+- Return FULL updated tasks.md
+- Do NOT explain changes
+- Do NOT include commentary
+- Only output the final tasks.md content
