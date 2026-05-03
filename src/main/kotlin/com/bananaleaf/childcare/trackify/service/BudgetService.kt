@@ -7,18 +7,16 @@ import com.bananaleaf.childcare.trackify.exception.NotFoundException
 import com.bananaleaf.childcare.trackify.exception.ValidationException
 import com.bananaleaf.childcare.trackify.model.entity.Budget
 import com.bananaleaf.childcare.trackify.model.entity.BudgetCategoryMapping
-import com.bananaleaf.childcare.trackify.model.entity.BudgetTransactionMapping
 import com.bananaleaf.childcare.trackify.model.entity.OrganizationRole
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.model.enums.BudgetPeriodType
 import com.bananaleaf.childcare.trackify.repository.BudgetCategoryMappingRepository
 import com.bananaleaf.childcare.trackify.repository.BudgetRepository
-import com.bananaleaf.childcare.trackify.repository.BudgetTransactionMappingRepository
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
-import com.bananaleaf.childcare.trackify.repository.TransactionRepository
-import mybatismappers.BudgetMapper
+import com.bananaleaf.childcare.trackify.model.dto.budget.toResponseDTO
+import mybatismappers.BudgetDaoMapper
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -28,17 +26,16 @@ import java.time.LocalDateTime
 class BudgetService(
     private val budgetRepository: BudgetRepository,
     private val budgetCategoryMappingRepository: BudgetCategoryMappingRepository,
-    private val budgetTransactionMappingRepository: BudgetTransactionMappingRepository,
     private val categoryRepository: CategoryRepository,
-    private val transactionRepository: TransactionRepository,
     private val organizationRepository: OrganizationRepository,
     private val organizationUserMappingRepository: OrganizationUserMappingRepository,
     private val organizationSecurityService: OrganizationSecurityService,
-    private val budgetMapper: BudgetMapper
+    private val budgetDaoMapper: BudgetDaoMapper
 ) {
 
     fun createBudget(
         orgId: Long,
+        name: String,
         budgetAmount: BigDecimal,
         periodType: BudgetPeriodType?,
         startDate: LocalDate,
@@ -47,18 +44,28 @@ class BudgetService(
         currentUser: User
     ): Budget {
         requireMembership(orgId, currentUser)
+        if (categoryIds.isEmpty()) {
+            throw ValidationException("Budget must have at least one category")
+        }
         if (endDate != null && startDate > endDate) {
             throw ValidationException("startDate must not be after endDate")
+        }
+        if (budgetRepository.existsByOrganizationIdAndName(orgId, name)) {
+            throw ConflictException("Budget with this name already exists")
         }
         val org = organizationRepository.findById(orgId)
             .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
 
-        validateCategoriesBelongToOrg(orgId, categoryIds)
+        categoryIds.forEach { categoryId ->
+            categoryRepository.findByOrganizationIdAndId(orgId, categoryId)
+                .orElseThrow { NotFoundException("Category $categoryId not found in organization") }
+        }
 
         val now = LocalDateTime.now()
         val budget = budgetRepository.save(
             Budget(
                 organization = org,
+                name = name,
                 budgetAmount = budgetAmount,
                 periodType = periodType,
                 startDate = startDate,
@@ -90,6 +97,7 @@ class BudgetService(
     fun updateBudget(
         orgId: Long,
         id: Long,
+        name: String?,
         budgetAmount: BigDecimal?,
         periodType: BudgetPeriodType?,
         startDate: LocalDate?,
@@ -100,12 +108,17 @@ class BudgetService(
         val budget = budgetRepository.findByOrganizationIdAndId(orgId, id)
             .orElseThrow { NotFoundException("Budget not found") }
 
+        if (name != null && name != budget.name && budgetRepository.existsByOrganizationIdAndName(orgId, name)) {
+            throw ConflictException("Budget with this name already exists")
+        }
+
         val effectiveStart = startDate ?: budget.startDate
         val effectiveEnd = endDate ?: budget.endDate
         if (effectiveEnd != null && effectiveStart > effectiveEnd) {
             throw ValidationException("startDate must not be after endDate")
         }
 
+        name?.let { budget.name = it }
         budgetAmount?.let { budget.budgetAmount = it }
         periodType?.let { budget.periodType = it }
         startDate?.let { budget.startDate = it }
@@ -144,46 +157,27 @@ class BudgetService(
         budgetCategoryMappingRepository.deleteByBudgetIdAndCategoryId(budgetId, categoryId)
     }
 
-    fun linkTransactionToBudget(orgId: Long, budgetId: Long, transactionId: Long, currentUser: User) {
-        requireMembership(orgId, currentUser)
-        val budget = budgetRepository.findByOrganizationIdAndId(orgId, budgetId)
-            .orElseThrow { NotFoundException("Budget not found") }
-        val transaction = transactionRepository.findByIdAndAccountOrganizationId(transactionId, orgId)
-            .orElseThrow { NotFoundException("Transaction not found in organization") }
-        if (budgetTransactionMappingRepository.findByBudgetIdAndTransactionId(budgetId, transactionId).isPresent) {
-            throw ConflictException("Transaction is already linked to this budget")
-        }
-        budgetTransactionMappingRepository.save(BudgetTransactionMapping(budget = budget, transaction = transaction))
-    }
-
-    fun unlinkTransactionFromBudget(orgId: Long, budgetId: Long, transactionId: Long, currentUser: User) {
-        requireMembership(orgId, currentUser)
-        budgetRepository.findByOrganizationIdAndId(orgId, budgetId)
-            .orElseThrow { NotFoundException("Budget not found") }
-        if (budgetTransactionMappingRepository.findByBudgetIdAndTransactionId(budgetId, transactionId).isEmpty) {
-            throw NotFoundException("Transaction is not linked to this budget")
-        }
-        budgetTransactionMappingRepository.deleteByBudgetIdAndTransactionId(budgetId, transactionId)
-    }
-
     fun computeCurrentSpending(budgetId: Long, startDate: LocalDate, endDate: LocalDate): BigDecimal {
-        return budgetMapper.selectBudgetSpending(budgetId, startDate, endDate) ?: BigDecimal.ZERO
+        return budgetDaoMapper.selectBudgetSpending(budgetId, startDate, endDate) ?: BigDecimal.ZERO
     }
 
     fun getCategoryIds(budgetId: Long): List<Long> {
         return budgetCategoryMappingRepository.findByBudgetId(budgetId).map { it.category.id!! }
     }
 
+    fun toResponse(budget: Budget): com.bananaleaf.childcare.trackify.model.dto.budget.BudgetResponseDTO {
+        val spending = computeCurrentSpending(budget.id!!, budget.startDate, budget.endDate ?: LocalDate.now())
+        return budget.toResponseDTO(spending, getCategoryIds(budget.id!!))
+    }
+
+    fun findByOrgAndId(orgId: Long, budgetId: Long): Budget {
+        return budgetRepository.findByOrganizationIdAndId(orgId, budgetId)
+            .orElseThrow { NotFoundException("Budget not found in organization") }
+    }
+
     private fun requireMembership(orgId: Long, currentUser: User) {
         if (!organizationUserMappingRepository.existsByOrganizationIdAndUserId(orgId, currentUser.id!!)) {
             throw AuthorizationException(ErrorMessages.ACCESS_DENIED_TO_ORGANIZATION)
-        }
-    }
-
-    private fun validateCategoriesBelongToOrg(orgId: Long, categoryIds: List<Long>) {
-        categoryIds.forEach { categoryId ->
-            categoryRepository.findByOrganizationIdAndId(orgId, categoryId)
-                .orElseThrow { NotFoundException("Category $categoryId not found in organization") }
         }
     }
 }

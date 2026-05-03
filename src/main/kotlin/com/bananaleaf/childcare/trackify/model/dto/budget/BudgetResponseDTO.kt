@@ -7,6 +7,7 @@ import java.time.LocalDate
 
 data class BudgetResponseDTO(
     val id: Long,
+    val name: String,
     val budgetAmount: BigDecimal,
     val periodType: BudgetPeriodType?,
     val startDate: LocalDate,
@@ -17,6 +18,7 @@ data class BudgetResponseDTO(
 
 fun Budget.toResponseDTO(currentSpending: BigDecimal, categoryIds: List<Long>) = BudgetResponseDTO(
     id = id!!,
+    name = name,
     budgetAmount = budgetAmount,
     periodType = periodType,
     startDate = startDate,

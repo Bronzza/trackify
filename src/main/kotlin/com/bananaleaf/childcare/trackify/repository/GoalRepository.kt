@@ -11,4 +11,6 @@ interface GoalRepository : JpaRepository<Goal, Long> {
     fun findByOrganizationId(orgId: Long): List<Goal>
 
     fun findByOrganizationIdAndId(orgId: Long, id: Long): Optional<Goal>
+
+    fun existsByOrganizationIdAndName(orgId: Long, name: String): Boolean
 }

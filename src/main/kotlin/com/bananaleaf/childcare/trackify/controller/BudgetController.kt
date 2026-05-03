@@ -3,7 +3,6 @@ package com.bananaleaf.childcare.trackify.controller
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.budget.BudgetCategoryRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.budget.BudgetResponseDTO
-import com.bananaleaf.childcare.trackify.model.dto.budget.BudgetTransactionRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.budget.CreateBudgetRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.budget.UpdateBudgetRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.budget.toResponseDTO
@@ -40,14 +39,11 @@ class BudgetController(
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         val budget = budgetService.createBudget(
-            org.id!!, request.budgetAmount, request.periodType,
+            org.id!!, request.name, request.budgetAmount, request.periodType,
             request.startDate, request.endDate, request.categoryIds, user
         )
-        val spending = budgetService.computeCurrentSpending(
-            budget.id!!, budget.startDate, budget.endDate ?: LocalDate.now()
-        )
-        val categoryIds = budgetService.getCategoryIds(budget.id!!)
-        return ResponseEntity.status(HttpStatus.CREATED).body(budget.toResponseDTO(spending, categoryIds))
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(budgetService.toResponse(budget))
     }
 
     @GetMapping
@@ -57,13 +53,7 @@ class BudgetController(
     ): ResponseEntity<List<BudgetResponseDTO>> {
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val response = budgetService.listBudgets(org.id!!, user).map { budget ->
-            val spending = budgetService.computeCurrentSpending(
-                budget.id!!, budget.startDate, budget.endDate ?: LocalDate.now()
-            )
-            budget.toResponseDTO(spending, budgetService.getCategoryIds(budget.id!!))
-        }
-        return ResponseEntity.ok(response)
+        return ResponseEntity.ok(budgetService.listBudgets(org.id!!, user).map { budgetService.toResponse(it) })
     }
 
     @GetMapping("/{id}")
@@ -74,11 +64,7 @@ class BudgetController(
     ): ResponseEntity<BudgetResponseDTO> {
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val budget = budgetService.getBudget(org.id!!, id, user)
-        val spending = budgetService.computeCurrentSpending(
-            budget.id!!, budget.startDate, budget.endDate ?: LocalDate.now()
-        )
-        return ResponseEntity.ok(budget.toResponseDTO(spending, budgetService.getCategoryIds(budget.id!!)))
+        return ResponseEntity.ok(budgetService.toResponse(budgetService.getBudget(org.id!!, id, user)))
     }
 
     @PutMapping("/{id}")
@@ -91,13 +77,10 @@ class BudgetController(
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         val budget = budgetService.updateBudget(
-            org.id!!, id, request.budgetAmount, request.periodType,
+            org.id!!, id, request.name, request.budgetAmount, request.periodType,
             request.startDate, request.endDate, user
         )
-        val spending = budgetService.computeCurrentSpending(
-            budget.id!!, budget.startDate, budget.endDate ?: LocalDate.now()
-        )
-        return ResponseEntity.ok(budget.toResponseDTO(spending, budgetService.getCategoryIds(budget.id!!)))
+        return ResponseEntity.ok(budgetService.toResponse(budget))
     }
 
     @DeleteMapping("/{id}")
@@ -135,32 +118,6 @@ class BudgetController(
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         budgetService.removeCategoryFromBudget(org.id!!, id, categoryId, user)
-        return ResponseEntity.noContent().build()
-    }
-
-    @PostMapping("/{id}/transactions")
-    fun linkTransaction(
-        @PathVariable id: Long,
-        @Valid @RequestBody request: BudgetTransactionRequestDTO,
-        @AuthenticationPrincipal userDetails: CustomUserDetails,
-        httpRequest: HttpServletRequest
-    ): ResponseEntity<Void> {
-        val user = userDetails.getUser()
-        val org = organizationContextHolder.resolve(httpRequest, user)
-        budgetService.linkTransactionToBudget(org.id!!, id, request.transactionId, user)
-        return ResponseEntity.noContent().build()
-    }
-
-    @DeleteMapping("/{id}/transactions/{transactionId}")
-    fun unlinkTransaction(
-        @PathVariable id: Long,
-        @PathVariable transactionId: Long,
-        @AuthenticationPrincipal userDetails: CustomUserDetails,
-        httpRequest: HttpServletRequest
-    ): ResponseEntity<Void> {
-        val user = userDetails.getUser()
-        val org = organizationContextHolder.resolve(httpRequest, user)
-        budgetService.unlinkTransactionFromBudget(org.id!!, id, transactionId, user)
         return ResponseEntity.noContent().build()
     }
 }

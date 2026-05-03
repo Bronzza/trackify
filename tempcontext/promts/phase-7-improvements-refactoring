@@ -1,0 +1,139 @@
+Prompt: Budget & Goal Improvements + Refactoring
+
+Implement the following improvements for Budget, Goal, and Transaction integration.
+
+Scope
+Validation improvements
+API simplification
+Service-layer refactoring
+Entity updates
+Mapper cleanup
+
+Do NOT implement tests yet.
+
+1. Budget & Goal Naming + Uniqueness
+Add fields:
+name: String to:
+Budget
+Goal
+Constraints:
+Name must be:
+@NotBlank
+max length 100
+Uniqueness:
+Enforce uniqueness per organization:
+(organization_id, name, status)
+Service-level rule:
+Only ACTIVE records should conflict
+
+Throw:
+
+ConflictException("Budget with this name already exists")
+2. Category Validation for Budget
+Rule:
+Budget must have at least one category
+
+Validate in service:
+
+if (categories.isEmpty()) {
+    throw ValidationException("Budget must have at least one category")
+}
+
+Also:
+
+Validate all categories belong to same organization
+3. Remove Link Transaction Endpoints
+Remove endpoints:
+Budget → linkTransaction
+Goal → linkTransaction
+Replace with:
+
+In CreateTransactionRequestDTO add optional:
+
+budgetId: Long?
+goalId: Long?
+4. Transaction → Budget/Goal Integration
+In TransactionService:
+
+When creating transaction:
+
+If budgetId provided:
+Validate:
+budget exists
+belongs to same org
+NOT expired
+type == EXPENSE
+If goalId provided:
+Validate:
+goal exists
+belongs to same org
+NOT expired
+type == INCOME or TRANSFER
+5. Transfer Validation Improvement
+
+For transfers:
+
+Validate:
+Budget/Goal (if present) belong to same organization
+Not expired
+Correct type alignment
+6. Move Logic from Controllers to Services
+
+Refactor:
+
+Controllers should:
+only validate DTO (@Valid)
+call service
+return response
+
+Move:
+
+all business logic → services
+7. Mapper Refactoring
+
+Rename:
+
+BudgetMapper → BudgetDaoMapper
+
+Goal:
+
+clearly indicate DB mapping layer
+
+Ensure:
+
+no business logic inside mapper
+8. Add Optional Budget/Goal Fields to Transaction Entity
+
+Add:
+
+budget: ManyToOne (nullable)
+goal: ManyToOne (nullable)
+
+Constraints:
+
+Must belong to same organization as transaction
+9. Validation Rules Summary
+Budget:
+must have ≥1 category
+categories must belong to org
+Goal:
+name required
+uniqueness enforced
+Transaction:
+budget must be EXPENSE type
+goal must be INCOME/TRANSFER
+both must be active (or not expired)
+Constraints
+Do NOT break existing APIs except removing link endpoints
+Keep backward compatibility where possible
+Use existing exception hierarchy
+Follow Kotlin + Spring Boot conventions
+Expected Result
+Controllers are thin
+Validation is centralized in services
+Transactions can optionally link to budget/goal
+Budget requires categories
+Naming + uniqueness implemented
+Code compiles successfully
+Optional (if time permits)
+Prepare structure for future status handling (no cron yet)

@@ -1,7 +1,7 @@
 Execute Phase 5 (Budgets & Goals — US6) from specs/004-expense-tracker-api/tasks.md.
 
 Scope:
-- Complete tasks T047 → T053 respecting dependencies and parallel groups
+- Complete tasks T059, T060 respecting dependencies and parallel groups
 - Follow spec.md, data-model.md, and contracts/
 
 Requirements:

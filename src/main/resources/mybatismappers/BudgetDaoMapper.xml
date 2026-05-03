@@ -2,15 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 
-<mapper namespace="mybatismappers.BudgetMapper">
+<mapper namespace="mybatismappers.BudgetDaoMapper">
 
     <!--
         Computes total EXPENSE spending for a budget within a date range.
         Sources:
-          1. Transactions whose category is linked to the budget via BudgetCategoryMapping
-          2. Transactions manually linked to the budget via BudgetTransactionMapping
-        UNION deduplicates transaction IDs so a transaction that matches both sources
-        is counted only once.
+          1. Transactions in categories linked to the budget via BudgetCategoryMapping
+          2. Transactions directly linked via Transaction.budget_id FK
+        UNION deduplicates transaction IDs so double-counting is impossible.
     -->
     <select id="selectBudgetSpending" resultType="java.math.BigDecimal">
         SELECT COALESCE(SUM(t.amount), 0)
@@ -29,8 +28,7 @@
 
                 SELECT t2.transaction_id
                 FROM `Transaction` t2
-                         JOIN BudgetTransactionMapping btm ON t2.transaction_id = btm.transaction_id
-                WHERE btm.budget_id = #{budgetId}
+                WHERE t2.budget_id = #{budgetId}
                   AND t2.transaction_type = 'EXPENSE'
                   AND t2.transaction_date BETWEEN #{startDate} AND #{endDate}
             ) q

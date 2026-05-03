@@ -111,6 +111,8 @@ CREATE TABLE `Transaction` (
     transaction_date      DATETIME NOT NULL,
     transfer_id           VARCHAR(36),
     idempotency_key       VARCHAR(255),
+    budget_id             INT NULL,
+    goal_id               INT NULL,
     created_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     created_by            INT,
@@ -157,6 +159,7 @@ CREATE TABLE TransactionTagMapping (
 CREATE TABLE Budget (
     budget_id       INT PRIMARY KEY AUTO_INCREMENT,
     organization_id INT NOT NULL,
+    budget_name     VARCHAR(100) NOT NULL DEFAULT '',
     budget_amount   DECIMAL(15, 2) NOT NULL,
     period_type     ENUM('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'),
     start_date      DATE NOT NULL,
@@ -211,3 +214,7 @@ CREATE TABLE GoalTransactionMapping (
     FOREIGN KEY (goal_id) REFERENCES Goal(goal_id) ON DELETE CASCADE,
     FOREIGN KEY (transaction_id) REFERENCES `Transaction`(transaction_id) ON DELETE CASCADE
 );
+
+-- FK constraints added after Budget/Goal tables exist
+ALTER TABLE `Transaction` ADD CONSTRAINT fk_transaction_budget FOREIGN KEY (budget_id) REFERENCES Budget(budget_id) ON DELETE SET NULL;
+ALTER TABLE `Transaction` ADD CONSTRAINT fk_transaction_goal FOREIGN KEY (goal_id) REFERENCES Goal(goal_id) ON DELETE SET NULL;

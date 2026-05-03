@@ -5,13 +5,17 @@ import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
 import com.bananaleaf.childcare.trackify.exception.ValidationException
 import com.bananaleaf.childcare.trackify.model.entity.Account
+import com.bananaleaf.childcare.trackify.model.entity.Budget
 import com.bananaleaf.childcare.trackify.model.entity.Category
+import com.bananaleaf.childcare.trackify.model.entity.Goal
 import com.bananaleaf.childcare.trackify.model.entity.Tag
 import com.bananaleaf.childcare.trackify.model.entity.Transaction
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.model.enums.TransactionType
 import com.bananaleaf.childcare.trackify.repository.AccountRepository
+import com.bananaleaf.childcare.trackify.repository.BudgetRepository
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
+import com.bananaleaf.childcare.trackify.repository.GoalRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
 import com.bananaleaf.childcare.trackify.repository.TagRepository
 import com.bananaleaf.childcare.trackify.repository.TransactionRepository
@@ -42,6 +46,8 @@ class TransactionService(
     private val accountRepository: AccountRepository,
     private val categoryRepository: CategoryRepository,
     private val tagRepository: TagRepository,
+    private val budgetRepository: BudgetRepository,
+    private val goalRepository: GoalRepository,
     private val organizationUserMappingRepository: OrganizationUserMappingRepository
 ) {
 
@@ -61,6 +67,8 @@ class TransactionService(
         description: String?,
         tagIds: List<Long>?,
         idempotencyKey: String?,
+        budgetId: Long?,
+        goalId: Long?,
         currentUser: User
     ): Transaction {
         requireMembership(orgId, currentUser)
@@ -78,6 +86,8 @@ class TransactionService(
 
         val category = enforceCategory(orgId, type, categoryId)
         val tags = resolveTags(orgId, tagIds)
+        val budget = resolveBudget(orgId, budgetId, type)
+        val goal = resolveGoal(orgId, goalId, type)
 
         applyBalanceDelta(lockedAccount, type, normalizedAmount)
         accountRepository.save(lockedAccount)
@@ -93,6 +103,8 @@ class TransactionService(
             idempotencyKey = idempotencyKey,
             transactionDate = transactionDate,
             description = description,
+            budget = budget,
+            goal = goal,
             createdBy = currentUser,
             updatedBy = currentUser,
             createdAt = now,
@@ -281,6 +293,32 @@ class TransactionService(
                 null
             }
         }
+    }
+
+    private fun resolveBudget(orgId: Long, budgetId: Long?, type: TransactionType): Budget? {
+        if (budgetId == null) return null
+        if (type != TransactionType.EXPENSE) {
+            throw ValidationException("Only EXPENSE transactions can be linked to a budget")
+        }
+        val budget = budgetRepository.findByOrganizationIdAndId(orgId, budgetId)
+            .orElseThrow { NotFoundException("Budget not found in organization") }
+        if (budget.endDate != null && budget.endDate!! < LocalDate.now()) {
+            throw ValidationException("Cannot link transaction to an expired budget")
+        }
+        return budget
+    }
+
+    private fun resolveGoal(orgId: Long, goalId: Long?, type: TransactionType): Goal? {
+        if (goalId == null) return null
+        if (type != TransactionType.INCOME && type != TransactionType.TRANSFER_IN) {
+            throw ValidationException("Only INCOME or TRANSFER_IN transactions can be linked to a goal")
+        }
+        val goal = goalRepository.findByOrganizationIdAndId(orgId, goalId)
+            .orElseThrow { NotFoundException("Goal not found in organization") }
+        if (goal.targetDate != null && goal.targetDate!! < LocalDate.now()) {
+            throw ValidationException("Cannot link transaction to an expired goal")
+        }
+        return goal
     }
 
     private fun resolveTags(orgId: Long, tagIds: List<Long>?): List<Tag> {

@@ -52,7 +52,7 @@ class TransactionController(
             transactionService.createTransaction(
                 org.id!!, request.accountId, request.type, request.amount,
                 request.categoryId, request.transactionDate, request.description,
-                request.tagIds, request.idempotencyKey, user
+                request.tagIds, request.idempotencyKey, request.budgetId, request.goalId, user
             ).toResponseDTO()
         )
     }

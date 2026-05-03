@@ -6,7 +6,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 @Mapper
-interface BudgetMapper {
+interface BudgetDaoMapper {
 
     fun selectBudgetSpending(
         @Param("budgetId") budgetId: Long,

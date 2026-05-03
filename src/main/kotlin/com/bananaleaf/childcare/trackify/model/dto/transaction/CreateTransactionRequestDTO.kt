@@ -14,5 +14,7 @@ data class CreateTransactionRequestDTO(
     @field:NotNull val transactionDate: LocalDate,
     val description: String?,
     val tagIds: List<Long>?,
-    val idempotencyKey: String?
+    val idempotencyKey: String?,
+    val budgetId: Long? = null,
+    val goalId: Long? = null
 )

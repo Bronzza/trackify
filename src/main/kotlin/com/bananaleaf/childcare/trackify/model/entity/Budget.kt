@@ -18,6 +18,9 @@ class Budget(
     @JoinColumn(name = "organization_id", nullable = false)
     var organization: Organization,
 
+    @Column(name = "budget_name", nullable = false, length = 100)
+    var name: String,
+
     @Column(name = "budget_amount", precision = 15, scale = 2, nullable = false)
     var budgetAmount: BigDecimal,
 

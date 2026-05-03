@@ -69,6 +69,14 @@ class Transaction(
     var tags: MutableSet<Tag> = mutableSetOf(),
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "budget_id")
+    var budget: Budget? = null,
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "goal_id")
+    var goal: Goal? = null,
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     var createdBy: User? = null,
 

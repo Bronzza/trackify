@@ -3,7 +3,6 @@ package com.bananaleaf.childcare.trackify.controller
 import com.bananaleaf.childcare.trackify.model.CustomUserDetails
 import com.bananaleaf.childcare.trackify.model.dto.goal.CreateGoalRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.goal.GoalResponseDTO
-import com.bananaleaf.childcare.trackify.model.dto.goal.GoalTransactionRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.goal.UpdateGoalRequestDTO
 import com.bananaleaf.childcare.trackify.model.dto.goal.toResponseDTO
 import com.bananaleaf.childcare.trackify.service.GoalService
@@ -39,8 +38,8 @@ class GoalController(
         val org = organizationContextHolder.resolve(httpRequest, user)
         val goal = goalService.createGoal(org.id!!, request.name, request.targetAmount, request.targetDate, user)
         val savedAmount = goalService.computeCurrentSavedAmount(goal.id!!)
-        val status = goalService.computeGoalStatus(goal, savedAmount)
-        return ResponseEntity.status(HttpStatus.CREATED).body(goal.toResponseDTO(savedAmount, status))
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(goal.toResponseDTO(savedAmount, goalService.computeGoalStatus(goal, savedAmount)))
     }
 
     @GetMapping
@@ -93,32 +92,6 @@ class GoalController(
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         goalService.deleteGoal(org.id!!, id, user)
-        return ResponseEntity.noContent().build()
-    }
-
-    @PostMapping("/{id}/transactions")
-    fun linkTransaction(
-        @PathVariable id: Long,
-        @Valid @RequestBody request: GoalTransactionRequestDTO,
-        @AuthenticationPrincipal userDetails: CustomUserDetails,
-        httpRequest: HttpServletRequest
-    ): ResponseEntity<Void> {
-        val user = userDetails.getUser()
-        val org = organizationContextHolder.resolve(httpRequest, user)
-        goalService.linkTransactionToGoal(org.id!!, id, request.transactionId, user)
-        return ResponseEntity.noContent().build()
-    }
-
-    @DeleteMapping("/{id}/transactions/{transactionId}")
-    fun unlinkTransaction(
-        @PathVariable id: Long,
-        @PathVariable transactionId: Long,
-        @AuthenticationPrincipal userDetails: CustomUserDetails,
-        httpRequest: HttpServletRequest
-    ): ResponseEntity<Void> {
-        val user = userDetails.getUser()
-        val org = organizationContextHolder.resolve(httpRequest, user)
-        goalService.unlinkTransactionFromGoal(org.id!!, id, transactionId, user)
         return ResponseEntity.noContent().build()
     }
 }
