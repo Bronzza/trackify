@@ -97,13 +97,15 @@ A user sets a spending budget for a category over a time period and a savings go
 
 **Why this priority**: Adds proactive financial management on top of passive tracking.
 
-**Independent Test**: Can be fully tested by creating a budget, adding transactions in that category, and verifying the system reports remaining budget correctly.
+**Independent Test**: Can be fully tested by creating a budget with two categories, recording EXPENSE transactions in one of those categories, manually linking an additional transaction, and verifying `currentSpending` equals the correct sum without double-counting. Goal progress is tested by linking INCOME transactions and verifying the computed `currentSavedAmount` and status.
 
 **Acceptance Scenarios**:
 
-1. **Given** a user, **When** they create a budget (category, amount, period), **Then** the budget is saved and the current spending amount is tracked.
-2. **Given** a user, **When** they create a savings goal (target, deadline), **Then** the goal is saved and progress is trackable.
-3. **Given** a budget with transactions, **When** spending exceeds the budget amount, **Then** the budget status reflects the overage.
+1. **Given** a user, **When** they create a budget with one or more categories and a spending limit, **Then** the budget is saved and `currentSpending` is computed dynamically from EXPENSE transactions in those categories plus any manually linked transactions.
+2. **Given** a user, **When** they create a savings goal (target amount, deadline), **Then** the goal is saved and progress is trackable by manually linking INCOME transactions.
+3. **Given** a budget with transactions, **When** the sum of qualifying EXPENSE transactions exceeds the limit, **Then** the client can determine the overage by comparing `currentSpending` to `limitAmount` in the response.
+4. **Given** a goal with linked INCOME transactions totalling at or above the target, **When** the goal is retrieved, **Then** its status is `ACHIEVED`; if the deadline has passed without reaching the target, its status is `EXPIRED`; otherwise `ACTIVE`.
+5. **Given** a goal link request with an EXPENSE transaction, **When** the user attempts to link it, **Then** the system rejects the request with a validation error.
 
 ---
 
@@ -151,7 +153,7 @@ A user requests a financial summary report for a given period (e.g., monthly, ye
 - **FR-010**: System MUST scope all financial data (transactions, categories, tags, budgets, goals) to an organization
 - **FR-011**: Users MUST be able to create, view, and delete categories within an organization
 - **FR-012**: Users MUST be able to create, view, and delete tags within an organization
-- **FR-013**: Users MUST be able to create spending budgets for a category over a defined period
+- **FR-013**: Users MUST be able to create spending budgets for one or more categories over a defined period; current spending is computed dynamically and includes both category-matched and manually linked EXPENSE transactions
 - **FR-014**: Users MUST be able to create and track savings goals with a target amount and deadline
 - **FR-015**: Users MUST be able to generate financial summary reports for a specified date range within an organization
 - **FR-016**: System MUST enforce role-based access:
@@ -170,6 +172,7 @@ A user requests a financial summary report for a given period (e.g., monthly, ye
 - **FR-026**: If no organization context is provided, the system MUST reject the request with a validation error
 - **FR-027**: Reports MUST support grouping by category
 - **FR-028**: Reports MUST support filtering by date range
+- **FR-029**: Users MUST be able to create, view, update, and delete financial accounts within an organization; account deletion MUST be blocked if the account has associated transactions
 
 ### Key Entities *(include if feature involves data)*
 
@@ -181,8 +184,11 @@ A user requests a financial summary report for a given period (e.g., monthly, ye
 - **Transaction**: A financial event (expense or income); has amount, type, date, category, optional tags, and account
 - **Category**: A classification for transactions (e.g., Groceries, Salary); scoped to an organization
 - **Tag**: A flexible label for transactions; scoped to an organization
-- **Budget**: A spending limit for a category over a time period; tracks current vs. allowed spending
-- **Goal**: A savings target with an amount and deadline; tracks progress
+- **Budget**: A spending limit for one or more categories over a time period; current spending is computed dynamically from EXPENSE transactions in linked categories plus any manually linked transactions (duplicates excluded); no stored spending field
+- **BudgetCategoryMapping**: Associates a budget with a category; a budget may have multiple such mappings
+- **BudgetTransactionMapping**: Manually links a specific transaction to a budget for spending inclusion
+- **Goal**: A savings target with an amount and deadline; progress is computed dynamically from manually linked INCOME transactions only; status is one of ACTIVE, ACHIEVED, or EXPIRED
+- **GoalTransactionMapping**: Manually links an INCOME transaction to a goal for progress tracking
 
 ## Success Criteria *(mandatory)*
 
@@ -209,6 +215,7 @@ A user requests a financial summary report for a given period (e.g., monthly, ye
 
 - Authentication is stateless JWT-based, matching the existing infrastructure (subject = user email)
 - Personal workspaces are automatically created on registration and cannot be deleted
+- Shared organization deletion is out of scope for v1; the `DELETE /api/organizations/{id}` endpoint does not exist; FR-018 applies only to the personal org guard
 - The system operates in a single currency per organization (multi-currency support is out of scope for v1)
 - Invitation emails are sent via an external SMTP/email service; the backend generates the invitation token only
 - Users invited by email but not yet registered can register and then accept the invitation by token

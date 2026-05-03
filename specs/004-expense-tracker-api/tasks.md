@@ -1,7 +1,7 @@
 # Tasks: Expense Tracker API Backend
 
 **Input**: Design documents from `/specs/004-expense-tracker-api/`  
-**Scope**: Phases 1, 2, 3, 5, and 6 of the implementation plan  
+**Scope**: Phases 1–8 of the implementation plan (Accounts implemented within Phase 6)  
 **Prerequisites**: plan.md ✅ · spec.md ✅ · research.md ✅ · data-model.md ✅ · contracts/ ✅
 
 ---
@@ -360,6 +360,10 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
 
 **Checkpoint**: Build passes. `GET /api/reports/summary?startDate=2026-01-01&endDate=2026-12-31` returns correct `totalIncome`, `totalExpense`, and `netBalance` summed from all INCOME/EXPENSE transactions in range. `categoryBreakdown` groups by category with correct sums. `startDate > endDate` returns 400. Non-member access returns 403.
 
+### Group D — depends on Group C (performance test, SC-004)
+
+- [ ] T066 Write a performance integration test for `ReportService` in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/ReportServicePerformanceTest.kt` — extend `AbstractIntegrationTest`; seed 12 months of test data: create at least 10 categories and insert 1,000 EXPENSE and 500 INCOME transactions spread across the full date range via `transactionRepository.saveAll`; measure wall-clock time of `reportService.getSummaryReport(orgId, startDate, endDate)` using `System.currentTimeMillis()`; assert execution time is under 2,000 ms (SC-004); also assert returned `categoryBreakdown` contains the expected number of distinct categories — confirms the query is correct, not just fast. Depends on T064.
+
 ---
 
 ## Dependencies & Execution Order
@@ -473,6 +477,7 @@ Phase 7 (Budgets & Goals — US6)        Phase 8 (Reports — US7)
 | T063 | Phase 6 complete | T047, T048 |
 | T064 | T063 | — |
 | T065 | T064 | — |
+| T066 | T064 | — |
 
 ---
 
@@ -631,6 +636,8 @@ Task T063: ReportMapper interface + XML (category breakdown + totals queries)
 Task T064: ReportService (delegates to MyBatis, validates date range)
   ↓
 Task T065: ReportController + DTOs (GET /api/reports/summary)
+  ↓
+Task T066: Performance integration test — 1,500 seeded transactions, assert < 2,000 ms (SC-004)
 ```
 
 ---
