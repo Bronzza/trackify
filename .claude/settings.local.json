@@ -19,7 +19,18 @@
       "Bash(awk '$1 > 1 {print $0}')",
       "Bash(Get-ChildItem -Path \"C:\\\\Projects\\\\trackify\" -Recurse -Directory)",
       "Bash(Select-Object -First 20)",
-      "Bash(Format-Table FullName)"
+      "Bash(Format-Table FullName)",
+      "Bash(pwsh .specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks)",
+      "Bash(Select-String -Path \"C:\\\\Projects\\\\trackify\\\\specs\\\\004-expense-tracker-api\\\\tasks.md\" -Pattern \"- \\\\[.\\\\] T\\\\d+\")",
+      "Bash(Measure-Object)",
+      "Bash(Select-Object -ExpandProperty Count)",
+      "PowerShell(Select-String -Path \"C:\\\\Projects\\\\trackify\\\\specs\\\\004-expense-tracker-api\\\\spec.md\" -Pattern \"FR-013|FR-029|GoalTransactionMapping|BudgetCategoryMapping|organization deletion|ACHIEVED\" | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line.Trim\\(\\)\\)\" })",
+      "PowerShell(Select-String -Path \"C:\\\\Projects\\\\trackify\\\\specs\\\\004-expense-tracker-api\\\\tasks.md\" -Pattern \"T066|Phases 1\" | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line.Trim\\(\\)\\)\" })",
+      "PowerShell(Select-String -Path \"C:\\\\Projects\\\\trackify\\\\specs\\\\004-expense-tracker-api\\\\tasks.md\" -Pattern \"Phase 8|T063|T064|T065|T066|ReportMapper|ReportService|ReportController\" | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line.Trim\\(\\)\\)\" })",
+      "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && pwsh .specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks 2>&1)",
+      "PowerShell(Select-String -Path \"C:\\\\Projects\\\\trackify\\\\src\\\\main\\\\resources\\\\db\\\\migration\\\\V1__Initial_Schema.sql\" -Pattern \"Budget|Goal|budget|goal\" | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line\\)\" })",
+      "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && ./gradlew compileKotlin 2>&1 | Select-String -Pattern \"error|warning|BUILD|FAILURE|SUCCESS\" | ForEach-Object { $_.Line })",
+      "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && ./gradlew compileKotlin 2>&1 | Select-String -Pattern \"error|BUILD|FAILURE|SUCCESS\" | ForEach-Object { $_.Line })"
     ]
   },
   "outputStyle": "Explanatory",

@@ -1,7 +1,7 @@
 # Tasks: Expense Tracker API Backend
 
 **Input**: Design documents from `/specs/004-expense-tracker-api/`  
-**Scope**: Phases 1–8 of the implementation plan (Accounts implemented within Phase 6)  
+**Scope**: Phases 1–7 of the implementation plan (Accounts implemented within Phase 6; Phase 8 Reports deferred to a separate task file)  
 **Prerequisites**: plan.md ✅ · spec.md ✅ · research.md ✅ · data-model.md ✅ · contracts/ ✅
 
 ---
@@ -247,36 +247,36 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
 
 ### Group A — can start in parallel after Phase 6 completes
 
-- [ ] T047 [P] Create `BudgetPeriodType` enum (`WEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/BudgetPeriodType.kt`
-- [ ] T048 [P] Create `GoalStatus` enum (`ACTIVE`, `ACHIEVED`, `EXPIRED`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/GoalStatus.kt`
+- [x] T047 [P] Create `BudgetPeriodType` enum (`WEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/BudgetPeriodType.kt`
+- [x] T048 [P] Create `GoalStatus` enum (`ACTIVE`, `ACHIEVED`, `EXPIRED`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/GoalStatus.kt`
 
 ### Group B — depends on Group A
 
-- [ ] T049 [P] Create `Budget` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Budget.kt` — maps to `Budget` DB table; fields: `id` (Long PK, `@Column(name = "budget_id")`), `organization` (ManyToOne → Organization, `@JoinColumn(name = "organization_id")`), `name` (String, max 100, not null), `limitAmount` (BigDecimal, `@Column(name = "limit_amount", precision = 19, scale = 2)`, not null), `periodType` (BudgetPeriodType, `@Enumerated(EnumType.STRING)`, `@Column(name = "period_type")`), `startDate` (LocalDate, `@Column(name = "start_date")`), `endDate` (LocalDate, `@Column(name = "end_date")`), `createdBy` (ManyToOne → User, nullable), `updatedBy` (ManyToOne → User, nullable), `createdAt` (LocalDateTime, auto-set, non-updatable), `updatedAt` (LocalDateTime, auto-set). **Do NOT add a `currentSpending` field** — spending is always computed dynamically. Depends on T047.
-- [ ] T050 [P] Create `Goal` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Goal.kt` — maps to `Goal` DB table; fields: `id` (Long PK, `@Column(name = "goal_id")`), `organization` (ManyToOne → Organization, `@JoinColumn(name = "organization_id")`), `name` (String, max 100, not null), `targetAmount` (BigDecimal, `@Column(name = "target_amount", precision = 19, scale = 2)`, not null), `targetDate` (LocalDate, `@Column(name = "target_date")`), `description` (String, nullable, max 500), `createdBy` (ManyToOne → User, nullable), `updatedBy` (ManyToOne → User, nullable), `createdAt` (LocalDateTime, auto-set, non-updatable), `updatedAt` (LocalDateTime, auto-set). **Do NOT add a `currentSavedAmount` field** — progress is always computed dynamically from linked transactions. Depends on T048.
-- [ ] T051 [P] Create `BudgetCategoryMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/BudgetCategoryMapping.kt` — maps to `BudgetCategoryMapping` DB table; fields: `id` (Long PK), `budget` (ManyToOne → Budget, `@JoinColumn(name = "budget_id")`), `category` (ManyToOne → Category, `@JoinColumn(name = "category_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["budget_id", "category_id"])])`. Depends on T049.
-- [ ] T052 [P] Create `BudgetTransactionMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/BudgetTransactionMapping.kt` — maps to `BudgetTransactionMapping` DB table; fields: `id` (Long PK), `budget` (ManyToOne → Budget, `@JoinColumn(name = "budget_id")`), `transaction` (ManyToOne → Transaction, `@JoinColumn(name = "transaction_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["budget_id", "transaction_id"])])`. Depends on T049.
-- [ ] T053 [P] Create `GoalTransactionMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/GoalTransactionMapping.kt` — maps to `GoalTransactionMapping` DB table; fields: `id` (Long PK), `goal` (ManyToOne → Goal, `@JoinColumn(name = "goal_id")`), `transaction` (ManyToOne → Transaction, `@JoinColumn(name = "transaction_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["goal_id", "transaction_id"])])`. Depends on T050.
+- [x] T049 [P] Create `Budget` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Budget.kt` — maps to `Budget` DB table; fields: `id` (Long PK, `@Column(name = "budget_id")`), `organization` (ManyToOne → Organization, `@JoinColumn(name = "organization_id")`), `name` (String, max 100, not null), `limitAmount` (BigDecimal, `@Column(name = "limit_amount", precision = 19, scale = 2)`, not null), `periodType` (BudgetPeriodType, `@Enumerated(EnumType.STRING)`, `@Column(name = "period_type")`), `startDate` (LocalDate, `@Column(name = "start_date")`), `endDate` (LocalDate, `@Column(name = "end_date")`), `createdBy` (ManyToOne → User, nullable), `updatedBy` (ManyToOne → User, nullable), `createdAt` (LocalDateTime, auto-set, non-updatable), `updatedAt` (LocalDateTime, auto-set). **Do NOT add a `currentSpending` field** — spending is always computed dynamically. Depends on T047.
+- [x] T050 [P] Create `Goal` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Goal.kt` — maps to `Goal` DB table; fields: `id` (Long PK, `@Column(name = "goal_id")`), `organization` (ManyToOne → Organization, `@JoinColumn(name = "organization_id")`), `name` (String, max 100, not null), `targetAmount` (BigDecimal, `@Column(name = "target_amount", precision = 19, scale = 2)`, not null), `targetDate` (LocalDate, `@Column(name = "target_date")`), `description` (String, nullable, max 500), `createdBy` (ManyToOne → User, nullable), `updatedBy` (ManyToOne → User, nullable), `createdAt` (LocalDateTime, auto-set, non-updatable), `updatedAt` (LocalDateTime, auto-set). **Do NOT add a `currentSavedAmount` field** — progress is always computed dynamically from linked transactions. Depends on T048.
+- [x] T051 [P] Create `BudgetCategoryMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/BudgetCategoryMapping.kt` — maps to `BudgetCategoryMapping` DB table; fields: `id` (Long PK), `budget` (ManyToOne → Budget, `@JoinColumn(name = "budget_id")`), `category` (ManyToOne → Category, `@JoinColumn(name = "category_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["budget_id", "category_id"])])`. Depends on T049.
+- [x] T052 [P] Create `BudgetTransactionMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/BudgetTransactionMapping.kt` — maps to `BudgetTransactionMapping` DB table; fields: `id` (Long PK), `budget` (ManyToOne → Budget, `@JoinColumn(name = "budget_id")`), `transaction` (ManyToOne → Transaction, `@JoinColumn(name = "transaction_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["budget_id", "transaction_id"])])`. Depends on T049.
+- [x] T053 [P] Create `GoalTransactionMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/GoalTransactionMapping.kt` — maps to `GoalTransactionMapping` DB table; fields: `id` (Long PK), `goal` (ManyToOne → Goal, `@JoinColumn(name = "goal_id")`), `transaction` (ManyToOne → Transaction, `@JoinColumn(name = "transaction_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["goal_id", "transaction_id"])])`. Depends on T050.
 
 ### Group C — depends on Group B
 
-- [ ] T054 Create `BudgetRepository`, `BudgetCategoryMappingRepository`, and `BudgetTransactionMappingRepository`:
+- [x] T054 Create `BudgetRepository`, `BudgetCategoryMappingRepository`, and `BudgetTransactionMappingRepository`:
   - `BudgetRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/BudgetRepository.kt` — extend `JpaRepository<Budget, Long>`; add: `findByOrganizationId(orgId: Long): List<Budget>`, `findByOrganizationIdAndId(orgId: Long, id: Long): Optional<Budget>`
   - `BudgetCategoryMappingRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/BudgetCategoryMappingRepository.kt` — extend `JpaRepository<BudgetCategoryMapping, Long>`; add: `findByBudgetId(budgetId: Long): List<BudgetCategoryMapping>`, `findByBudgetIdAndCategoryId(budgetId: Long, categoryId: Long): Optional<BudgetCategoryMapping>`, `deleteByBudgetIdAndCategoryId(budgetId: Long, categoryId: Long)`
   - `BudgetTransactionMappingRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/BudgetTransactionMappingRepository.kt` — extend `JpaRepository<BudgetTransactionMapping, Long>`; add: `findByBudgetId(budgetId: Long): List<BudgetTransactionMapping>`, `findByBudgetIdAndTransactionId(budgetId: Long, transactionId: Long): Optional<BudgetTransactionMapping>`, `deleteByBudgetIdAndTransactionId(budgetId: Long, transactionId: Long)`
   Depends on T051, T052.
-- [ ] T055 Create `GoalRepository` and `GoalTransactionMappingRepository`:
+- [x] T055 Create `GoalRepository` and `GoalTransactionMappingRepository`:
   - `GoalRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/GoalRepository.kt` — extend `JpaRepository<Goal, Long>`; add: `findByOrganizationId(orgId: Long): List<Goal>`, `findByOrganizationIdAndId(orgId: Long, id: Long): Optional<Goal>`
   - `GoalTransactionMappingRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/GoalTransactionMappingRepository.kt` — extend `JpaRepository<GoalTransactionMapping, Long>`; add: `findByGoalId(goalId: Long): List<GoalTransactionMapping>`, `findByGoalIdAndTransactionId(goalId: Long, transactionId: Long): Optional<GoalTransactionMapping>`, `deleteByGoalIdAndTransactionId(goalId: Long, transactionId: Long)`
   Depends on T053.
 
 ### Group D — depends on Group C
 
-- [ ] T056 Create `BudgetMapper` MyBatis interface and XML:
+- [x] T056 Create `BudgetMapper` MyBatis interface and XML:
   - `src/main/kotlin/com/bananaleaf/childcare/trackify/mybatis/mapper/BudgetMapper.kt` — annotate with `@Mapper`; declare `selectBudgetSpending(budgetId: Long, startDate: LocalDate, endDate: LocalDate): BigDecimal?`
   - `src/main/resources/mybatismappers/BudgetMapper.xml` — implement `selectBudgetSpending` using a UNION of two sources: (1) EXPENSE transactions whose `category_id` is in `BudgetCategoryMapping` for `budget_id = #{budgetId}`, (2) EXPENSE transactions in `BudgetTransactionMapping` for `budget_id = #{budgetId}`; wrap both in a subquery selecting DISTINCT `transaction_id` before summing to guarantee no double-counting when a transaction matches both a category mapping and a manual mapping; filter by `transaction_date BETWEEN #{startDate} AND #{endDate}`
   Depends on T054.
-- [ ] T057 Create `BudgetService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/BudgetService.kt` — implement:
+- [x] T057 Create `BudgetService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/BudgetService.kt` — implement:
   - `createBudget(orgId, name, limitAmount, periodType, startDate, endDate, categoryIds: List<Long>, currentUser)` — validates org membership; validates `startDate <= endDate` (`ValidationException`); validates all `categoryIds` belong to org via `CategoryRepository`; persists `Budget`; creates `BudgetCategoryMapping` row for each categoryId
   - `listBudgets(orgId, currentUser)` — validates membership; returns all budgets; for each, calls `computeCurrentSpending` to populate response DTO
   - `getBudget(orgId, id, currentUser)` — validates membership; throws `NotFoundException` if not found; calls `computeCurrentSpending` for response
@@ -288,7 +288,7 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
   - `unlinkTransactionFromBudget(orgId, budgetId, transactionId, currentUser)` — validates membership; throws `NotFoundException` if mapping does not exist; deletes via `budgetTransactionMappingRepository.deleteByBudgetIdAndTransactionId`
   - `computeCurrentSpending(budgetId: Long, startDate: LocalDate, endDate: LocalDate): BigDecimal` — delegates to `budgetMapper.selectBudgetSpending`; returns `BigDecimal.ZERO` if result is null
   Depends on T054, T056.
-- [ ] T058 Create `GoalService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/GoalService.kt` — implement:
+- [x] T058 Create `GoalService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/GoalService.kt` — implement:
   - `createGoal(orgId, name, targetAmount, targetDate, description?, currentUser)` — validates org membership; persists `Goal`
   - `listGoals(orgId, currentUser)` — validates membership; returns all goals; for each, computes progress and status
   - `getGoal(orgId, id, currentUser)` — validates membership; throws `NotFoundException` if not found; computes progress and status
@@ -302,7 +302,7 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
 
 ### Group E — depends on Group D
 
-- [ ] T059 Create `BudgetController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/BudgetController.kt` — implement all budget endpoints; add DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/budget/`:
+- [x] T059 Create `BudgetController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/BudgetController.kt` — implement all budget endpoints; add DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/budget/`:
   - `POST /api/budgets` → `createBudget` → 201; `CreateBudgetRequestDTO` (`@NotBlank name`, `@NotNull @Positive limitAmount: BigDecimal`, `@NotNull periodType: BudgetPeriodType`, `@NotNull startDate: LocalDate`, `@NotNull endDate: LocalDate`, `categoryIds: List<Long> = emptyList()`)
   - `GET /api/budgets` → `listBudgets`
   - `GET /api/budgets/{id}` → `getBudget`
@@ -313,7 +313,7 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
   - `POST /api/budgets/{id}/transactions` → `linkTransactionToBudget`; `BudgetTransactionRequestDTO` (`@NotNull transactionId: Long`)
   - `DELETE /api/budgets/{id}/transactions/{transactionId}` → `unlinkTransactionFromBudget` → 204
   Response DTO: `BudgetResponseDTO` (id, name, limitAmount, periodType, startDate, endDate, currentSpending: BigDecimal, categoryIds: List<Long>). All endpoints read org from `X-Organization-Id` header. Depends on T057.
-- [ ] T060 Create `GoalController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/GoalController.kt` — implement all goal endpoints; add DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/goal/`:
+- [x] T060 Create `GoalController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/GoalController.kt` — implement all goal endpoints; add DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/goal/`:
   - `POST /api/goals` → `createGoal` → 201; `CreateGoalRequestDTO` (`@NotBlank name`, `@NotNull @Positive targetAmount: BigDecimal`, `@NotNull targetDate: LocalDate`, `description: String?`)
   - `GET /api/goals` → `listGoals`
   - `GET /api/goals/{id}` → `getGoal`
@@ -331,38 +331,6 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
 - [ ] T062 [P] Write unit tests for `GoalService` in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/GoalServiceTest.kt` — use `@ExtendWith(MockitoExtension::class)`; mock `GoalRepository`, `GoalTransactionMappingRepository`, `TransactionRepository`, `OrganizationContextHolder`; cover: `linkTransactionToGoal` with INCOME transaction succeeds and persists mapping; `linkTransactionToGoal` with EXPENSE transaction throws `ValidationException`; `linkTransactionToGoal` with TRANSFER_IN transaction succeeds; `linkTransactionToGoal` with duplicate mapping throws `ConflictException`; `computeCurrentSavedAmount` sums `amount` of all linked transaction mappings; `computeCurrentSavedAmount` returns `BigDecimal.ZERO` when no mappings exist; `computeGoalStatus` returns `ACHIEVED` when savedAmount >= targetAmount; `computeGoalStatus` returns `EXPIRED` when targetDate is past and savedAmount < targetAmount; `computeGoalStatus` returns `ACTIVE` when targetDate is future and not achieved. Depends on T058.
 
 ---
-
-## Phase 8: Financial Reports
-
-**User Story**: US7 — Financial Reports (Priority: P7)
-**Goal**: Aggregated financial summaries for organization financial health monitoring. Reports < 2s for 12 months of data (SC-004).
-
-**Independent Test**: Create transactions across multiple categories → `GET /api/reports/summary?startDate=...&endDate=...` → verify totals match manual sum → verify category breakdown includes all categories with transactions → verify `startDate > endDate` returns 400.
-
-**Parallelism note**: Phase 8 depends only on Phase 6 (Transactions) — it can be built in parallel with Phase 7.
-
-### Group A — can start in parallel after Phase 6 completes (no Phase 7 dependency)
-
-- [ ] T063 Create `ReportMapper` MyBatis interface and XML:
-  - `src/main/kotlin/com/bananaleaf/childcare/trackify/mybatis/mapper/ReportMapper.kt` — annotate with `@Mapper`; declare `selectCategoryBreakdown(orgId: Long, startDate: LocalDate, endDate: LocalDate): List<CategoryBreakdownRow>` and `selectTotals(orgId: Long, startDate: LocalDate, endDate: LocalDate): ReportTotalsRow`; define result data classes in the same file: `data class CategoryBreakdownRow(val categoryId: Long, val categoryName: String, val type: String, val totalAmount: BigDecimal)` and `data class ReportTotalsRow(val totalIncome: BigDecimal, val totalExpense: BigDecimal)`
-  - `src/main/resources/mybatismappers/ReportMapper.xml` — implement `selectCategoryBreakdown`: `SELECT c.category_id, c.name AS categoryName, c.category_type AS type, SUM(t.amount) AS totalAmount FROM Transaction t JOIN Category c ON t.category_id = c.category_id WHERE t.organization_id = #{orgId} AND t.transaction_date BETWEEN #{startDate} AND #{endDate} AND t.transaction_type IN ('INCOME','EXPENSE') GROUP BY c.category_id, c.name, c.category_type ORDER BY totalAmount DESC`; implement `selectTotals`: `SELECT SUM(CASE WHEN transaction_type = 'INCOME' THEN amount ELSE 0 END) AS totalIncome, SUM(CASE WHEN transaction_type = 'EXPENSE' THEN amount ELSE 0 END) AS totalExpense FROM Transaction WHERE organization_id = #{orgId} AND transaction_date BETWEEN #{startDate} AND #{endDate} AND transaction_type IN ('INCOME','EXPENSE')`
-
-### Group B — depends on Group A
-
-- [ ] T064 Create `ReportService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/ReportService.kt` — implement `getSummaryReport(orgId: Long, startDate: LocalDate, endDate: LocalDate, currentUser: User): SummaryReportDTO`: validates org membership via `OrganizationContextHolder`; validates `startDate <= endDate` (`ValidationException("startDate must not be after endDate")`); calls `reportMapper.selectTotals` and `reportMapper.selectCategoryBreakdown`; assembles and returns `SummaryReportDTO(totalIncome, totalExpense, netBalance = totalIncome - totalExpense, categoryBreakdown)`. Depends on T063.
-
-### Group C — depends on Group B
-
-- [ ] T065 Create report DTOs and `ReportController`:
-  - DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/report/`: `SummaryReportDTO` (totalIncome: BigDecimal, totalExpense: BigDecimal, netBalance: BigDecimal, categoryBreakdown: List<CategoryBreakdownDTO>), `CategoryBreakdownDTO` (categoryId: Long, categoryName: String, type: String, totalAmount: BigDecimal)
-  - `ReportController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/ReportController.kt` — implement `GET /api/reports/summary` with `@RequestParam @NotNull startDate: LocalDate` and `@RequestParam @NotNull endDate: LocalDate`; resolves org from `X-Organization-Id` via `OrganizationContextHolder`; delegates to `reportService.getSummaryReport`; returns 200 with `SummaryReportDTO`
-  Depends on T064.
-
-**Checkpoint**: Build passes. `GET /api/reports/summary?startDate=2026-01-01&endDate=2026-12-31` returns correct `totalIncome`, `totalExpense`, and `netBalance` summed from all INCOME/EXPENSE transactions in range. `categoryBreakdown` groups by category with correct sums. `startDate > endDate` returns 400. Non-member access returns 403.
-
-### Group D — depends on Group C (performance test, SC-004)
-
-- [ ] T066 Write a performance integration test for `ReportService` in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/ReportServicePerformanceTest.kt` — extend `AbstractIntegrationTest`; seed 12 months of test data: create at least 10 categories and insert 1,000 EXPENSE and 500 INCOME transactions spread across the full date range via `transactionRepository.saveAll`; measure wall-clock time of `reportService.getSummaryReport(orgId, startDate, endDate)` using `System.currentTimeMillis()`; assert execution time is under 2,000 ms (SC-004); also assert returned `categoryBreakdown` contains the expected number of distinct categories — confirms the query is correct, not just fast. Depends on T064.
 
 ---
 
@@ -398,14 +366,13 @@ Phase 6 (Transactions — US2)
   ├── T041, T042              ← T041 parallel after T039; T042 after T040/T041
   └── T043, T044, T045        ← parallel unit tests after T040; T046 depends on T040
               ↓
-Phase 7 (Budgets & Goals — US6)        Phase 8 (Reports — US7)
-  ├── T047, T048              ←——┐      ├── T063             ← no deps (parallel with Phase 7)
-  ├── T049, T050, T051,          |      ├── T064             ← depends on T063
-  │   T052, T053              ←——┤      └── T065             ← depends on T064
-  ├── T054, T055                 |
-  ├── T056, T057, T058       ←——┤
-  ├── T059, T060             ←——┤
-  └── T061, T062     (both depend on Phase 6)
+Phase 7 (Budgets & Goals — US6)
+  ├── T047, T048              ← parallel, depend on Phase 6
+  ├── T049, T050, T051, T052, T053 ← parallel, depend on T047/T048
+  ├── T054, T055              ← parallel, depend on Group B
+  ├── T056, T057, T058        ← T056 after T054; T057 after T054/T056; T058 after T055
+  ├── T059, T060              ← T059 after T057; T060 after T058
+  └── T061, T062              ← parallel unit tests after T057/T058
 ```
 
 ### Task-Level Dependencies
@@ -458,8 +425,8 @@ Phase 7 (Budgets & Goals — US6)        Phase 8 (Reports — US7)
 | T044 | T040 | T043, T045 |
 | T045 | T040 | T043, T044 |
 | T046 | T040 | — |
-| T047 | Phase 6 complete | T048, T063 |
-| T048 | Phase 6 complete | T047, T063 |
+| T047 | Phase 6 complete | T048 |
+| T048 | Phase 6 complete | T047 |
 | T049 | T047 | T050, T051, T052 |
 | T050 | T048 | T049, T053 |
 | T051 | T049 | T052, T053 |
@@ -474,10 +441,6 @@ Phase 7 (Budgets & Goals — US6)        Phase 8 (Reports — US7)
 | T060 | T058 | T059 |
 | T061 | T057 | T062 |
 | T062 | T058 | T061 |
-| T063 | Phase 6 complete | T047, T048 |
-| T064 | T063 | — |
-| T065 | T064 | — |
-| T066 | T064 | — |
 
 ---
 
@@ -628,18 +591,6 @@ T059: BudgetController                   T060: GoalController
 T061: BudgetService unit tests           T062: GoalService unit tests
 ```
 
-### Phase 8 — sequential (can run in parallel with Phase 7)
-
-```
-Task T063: ReportMapper interface + XML (category breakdown + totals queries)
-  ↓
-Task T064: ReportService (delegates to MyBatis, validates date range)
-  ↓
-Task T065: ReportController + DTOs (GET /api/reports/summary)
-  ↓
-Task T066: Performance integration test — 1,500 seeded transactions, assert < 2,000 ms (SC-004)
-```
-
 ---
 
 ## Implementation Strategy
@@ -657,8 +608,7 @@ Task T066: Performance integration test — 1,500 seeded transactions, assert < 
 3. Phase 3 complete → invitation flow live; Phase 5 complete → category/tag management live
 4. Phase 6 complete → core value proposition delivered: users can record, update, and delete financial transactions with live account balance tracking
 5. Phase 7 complete → proactive financial management: budgets with dynamic multi-category spending and goals with computed progress
-6. Phase 8 complete → financial reporting: aggregated summaries with category breakdown
-7. Each phase adds one independently testable capability without breaking previous phases
+6. Each phase adds one independently testable capability without breaking previous phases
 
 ### Parallel Team Opportunity (Phases 3 and 5)
 
@@ -670,16 +620,6 @@ Phase 2 complete
     └── Developer B: Phase 5 (T023/T024 → T025/T026 → T027/T028 → T029 → T030 → T031)
 ```
 
-### Parallel Team Opportunity (Phases 7 and 8)
-
-Once Phase 6 is done, Phases 7 and 8 have **no dependency on each other** and can be built in parallel:
-
-```
-Phase 6 complete
-    ├── Developer A: Phase 7 — Budget stream (T047/T049/T051/T052 → T054 → T056 → T057 → T059 → T061)
-    │                          Goal stream   (T048/T050/T053 → T055 → T058 → T060 → T062)
-    └── Developer B: Phase 8 (T063 → T064 → T065)
-```
 
 ### Phase 6 Internal Parallelism
 
@@ -711,7 +651,6 @@ T041 (AccountController) ── T042 (TransactionController) ← Group E, T041 p
 - The `CategoryService` stub in T016 is intentionally minimal — T029 replaces it with the full implementation
 - T029's deletion guard uses `@Autowired(required = false)` on `TransactionRepository` — this means the guard is safely skipped until Phase 6 creates the entity; T038 replaces this with a proper required injection
 - Phase 3 and Phase 5 have no inter-dependency and can run in parallel after Phase 2
-- Phase 7 and Phase 8 have no inter-dependency and can run in parallel after Phase 6
 - All request DTOs must use `@NotBlank`, `@NotNull`, `@Positive`, `@Email` as appropriate; controllers must annotate params with `@Valid` to trigger `GlobalExceptionHandler`'s validation error mapping
 - **All schema is defined in `V1__Initial_Schema.sql`** — Flyway migrations have been collapsed into a single file. Do NOT create new migration files (V2, V3, etc.) for any remaining phases. All Budget, Goal, and mapping tables must exist in V1.
 - The `Invitation` entity maps to the `OrganizationInvite` table (V1 name) — verify column names match before persisting

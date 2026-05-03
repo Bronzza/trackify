@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="mybatismappers.BudgetMapper">
+
+    <!--
+        Computes total EXPENSE spending for a budget within a date range.
+        Sources:
+          1. Transactions whose category is linked to the budget via BudgetCategoryMapping
+          2. Transactions manually linked to the budget via BudgetTransactionMapping
+        UNION deduplicates transaction IDs so a transaction that matches both sources
+        is counted only once.
+    -->
+    <select id="selectBudgetSpending" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(t.amount), 0)
+        FROM `Transaction` t
+        WHERE t.transaction_id IN (
+            SELECT DISTINCT q.transaction_id
+            FROM (
+                SELECT t1.transaction_id
+                FROM `Transaction` t1
+                         JOIN BudgetCategoryMapping bcm ON t1.category_id = bcm.category_id
+                WHERE bcm.budget_id = #{budgetId}
+                  AND t1.transaction_type = 'EXPENSE'
+                  AND t1.transaction_date BETWEEN #{startDate} AND #{endDate}
+
+                UNION
+
+                SELECT t2.transaction_id
+                FROM `Transaction` t2
+                         JOIN BudgetTransactionMapping btm ON t2.transaction_id = btm.transaction_id
+                WHERE btm.budget_id = #{budgetId}
+                  AND t2.transaction_type = 'EXPENSE'
+                  AND t2.transaction_date BETWEEN #{startDate} AND #{endDate}
+            ) q
+        )
+    </select>
+
+</mapper>

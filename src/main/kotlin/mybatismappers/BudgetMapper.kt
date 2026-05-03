@@ -1,0 +1,16 @@
+package mybatismappers
+
+import org.apache.ibatis.annotations.Mapper
+import org.apache.ibatis.annotations.Param
+import java.math.BigDecimal
+import java.time.LocalDate
+
+@Mapper
+interface BudgetMapper {
+
+    fun selectBudgetSpending(
+        @Param("budgetId") budgetId: Long,
+        @Param("startDate") startDate: LocalDate,
+        @Param("endDate") endDate: LocalDate
+    ): BigDecimal?
+}
