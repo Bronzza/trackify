@@ -5,6 +5,9 @@ Your task is to UPDATE the existing tasks.md for the feature:
 
 Context:
 - The implementation plan (plan.md) has been refined.
+- All Flyway migrations have been COLLAPSED into a single V1 schema file.
+- DO NOT create new migration versions (V2, V3, V4, etc.).
+- Instead, reflect schema changes as updates to the initial schema (V1).
 - We introduced important architectural changes for Budget and Goal logic.
 - You must MODIFY existing tasks, not recreate from scratch.
 - Keep task numbering consistent where possible, but adjust/add/remove tasks as needed.
@@ -22,12 +25,12 @@ Budgets are no longer simple single-category entities.
 - Budget can also include MANUALLY linked transactions
 - Budget spending is ALWAYS computed dynamically (no stored field)
 
-#### Required DB changes:
-Add tasks for:
-- Create `BudgetCategoryMapping` table
+#### Required DB changes (V1 schema update, NOT new migration):
+Add/adjust tasks for:
+- Add `BudgetCategoryMapping` table
     (budget_id, category_id)
 
-- Create `BudgetTransactionMapping` table
+- Add `BudgetTransactionMapping` table
     (budget_id, transaction_id)
 
 #### Required service logic:
@@ -65,9 +68,9 @@ Goal should NOT store `current_saved_amount`.
 - Goal progress is derived from linked transactions
 - Only manually linked transactions contribute to goal
 
-#### Required DB changes:
-Add tasks for:
-- Create `GoalTransactionMapping` table
+#### Required DB changes (V1 schema update, NOT new migration):
+Add/adjust tasks for:
+- Add `GoalTransactionMapping` table
     (goal_id, transaction_id)
 
 #### Required service logic:
@@ -81,7 +84,7 @@ Update/add tasks for:
         - EXPIRED
 
 #### Important constraints:
-- Only INCOME transactions should be allowed for goals
+- Only INCOME (and optionally TRANSFER_IN if defined) transactions should be allowed for goals
 - Validation required when linking transactions
 
 ---
@@ -130,7 +133,7 @@ Add/update tasks for:
 
 - Keep phase-based structure (Phase 1–8)
 - Update Phase 7 (Budgets & Goals) heavily
-- Add DB migration tasks under appropriate phase
+- Reflect schema updates as part of initial schema tasks (no new migrations)
 - Keep consistency with plan.md
 
 ---

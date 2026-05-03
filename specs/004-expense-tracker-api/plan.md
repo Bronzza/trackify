@@ -81,7 +81,10 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   │   ├── Transaction.kt           ← new
 │   │   ├── TransactionTagMapping.kt ← new (or handled via @ManyToMany on Transaction)
 │   │   ├── Budget.kt                ← new
-│   │   └── Goal.kt                  ← new
+│   │   ├── BudgetCategoryMapping.kt ← new (budget_id, category_id)
+│   │   ├── BudgetTransactionMapping.kt ← new (budget_id, transaction_id)
+│   │   ├── Goal.kt                  ← new
+│   │   └── GoalTransactionMapping.kt ← new (goal_id, transaction_id)
 │   └── enums/
 │       ├── AuthProvider.kt          ← exists
 │       ├── OrganizationRole.kt      ← exists
@@ -100,7 +103,10 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   ├── TagRepository.kt             ← new
 │   ├── TransactionRepository.kt     ← new
 │   ├── BudgetRepository.kt          ← new
-│   └── GoalRepository.kt            ← new
+│   ├── BudgetCategoryMappingRepository.kt ← new
+│   ├── BudgetTransactionMappingRepository.kt ← new
+│   ├── GoalRepository.kt            ← new
+│   └── GoalTransactionMappingRepository.kt ← new
 ├── service/
 │   ├── OrganizationService.kt       ← exists; expand with member management
 │   ├── InvitationService.kt         ← new
@@ -118,15 +124,15 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │       └── JwtUtil.kt               ← exists; externalize secret key
 └── mybatis/
     └── mapper/
-        └── ReportMapper.kt          ← new (MyBatis @Mapper interface)
+        ├── ReportMapper.kt          ← new (MyBatis @Mapper interface)
+        └── BudgetMapper.kt          ← new (MyBatis @Mapper interface for budget spending)
 
 src/main/resources/
 ├── db/migration/
-│   ├── V1__Initial_Schema.sql       ← exists; never modify
-│   ├── V2__Add_Organization_Type.sql ← new
-│   └── V3__Add_Missing_Transaction_Columns.sql ← new (if transfer_id/transaction_date missing)
+│   └── V1__Initial_Schema.sql       ← all schema definitions; never modify
 └── mybatismappers/
-    └── ReportMapper.xml             ← new (aggregation SQL)
+    ├── ReportMapper.xml             ← new (aggregation SQL)
+    └── BudgetMapper.xml             ← new (budget spending computation SQL)
 ```
 
 ---
@@ -242,12 +248,32 @@ src/main/resources/
 **Goal**: Proactive financial management (User Story 6).
 
 **New components**:
-- `Budget` entity + `BudgetRepository`
-- `BudgetService` — `createBudget`, `listBudgets`, `getBudget`, `deleteBudget`; `currentSpending` fetched via MyBatis `ReportMapper`
-- `BudgetController`
-- `Goal` entity + `GoalRepository`
-- `GoalService` — `createGoal`, `listGoals`, `getGoal`, `updateGoal`, `deleteGoal`; `status` computed from `targetDate` and `currentAmount`
-- `GoalController`
+- `Budget` entity + `BudgetRepository`; no stored `current_spending` — always computed dynamically
+- `BudgetCategoryMapping` entity + `BudgetCategoryMappingRepository` — links budgets to multiple categories
+- `BudgetTransactionMapping` entity + `BudgetTransactionMappingRepository` — manually linked transactions
+- `BudgetService`:
+  - `createBudget` / `updateBudget` — accepts a list of category IDs
+  - `listBudgets` / `getBudget` / `deleteBudget`
+  - `addCategoryToBudget` / `removeCategoryFromBudget`
+  - `linkTransactionToBudget` / `unlinkTransactionFromBudget`
+  - `computeCurrentSpending(budgetId)` — delegates to `BudgetMapper`; returns sum of EXPENSE transactions in the budget's date range, unioning category-based and manually linked transactions with DISTINCT to avoid double-counting
+- `BudgetMapper` (MyBatis) + `BudgetMapper.xml`:
+  - `selectBudgetSpending(budgetId, startDate, endDate)` — SUMs EXPENSE transactions filtered by date range; UNION of (transactions whose category is in BudgetCategoryMapping) and (transactions in BudgetTransactionMapping), wrapped in DISTINCT to prevent double-counting
+- `BudgetController` — CRUD + category/transaction link endpoints
+- `Goal` entity + `GoalRepository`; no stored `current_saved_amount` — always computed from linked transactions
+- `GoalTransactionMapping` entity + `GoalTransactionMappingRepository` — manually linked transactions (INCOME only)
+- `GoalService`:
+  - `createGoal` / `updateGoal` / `listGoals` / `getGoal` / `deleteGoal`
+  - `linkTransactionToGoal` / `unlinkTransactionFromGoal` — validates transaction type is INCOME before linking; throws `ValidationException` otherwise
+  - `computeCurrentSavedAmount(goalId)` — SUM of linked INCOME transactions
+  - `computeGoalStatus(goal)` — returns `ACTIVE`, `ACHIEVED` (savedAmount >= targetAmount), or `EXPIRED` (targetDate < now and not achieved)
+- `GoalController` — CRUD + transaction link endpoints
+
+**Constraints**:
+- Only EXPENSE transactions count toward budget spending
+- Only INCOME transactions may be linked to goals
+- Budget spending must avoid double-counting when a transaction matches both a category mapping and a manual mapping (use DISTINCT in MyBatis query)
+- No automatic linking — all budget/goal associations are explicit user actions
 
 ---
 
@@ -262,6 +288,9 @@ src/main/resources/
 **MyBatis queries needed**:
 - `selectCategoryBreakdown(orgId, startDate, endDate)` — GROUP BY category_id SUM(amount) WHERE type IN (INCOME, EXPENSE)
 - `selectTotals(orgId, startDate, endDate)` — total income, total expense
+
+**Budget MyBatis queries** (in `BudgetMapper.xml`):
+- `selectBudgetSpending(budgetId, startDate, endDate)` — UNION of category-linked and manually-linked EXPENSE transactions, wrapped with DISTINCT; returns single SUM(amount)
 
 ---
 
@@ -299,14 +328,16 @@ All request DTOs use `@NotBlank`, `@NotNull`, `@Positive`, `@Email` annotations.
 **Unit tests** (no Spring context):
 - `OrganizationSecurityService` — verify role rank comparisons
 - `TransactionService` — verify balance delta logic for each transaction type
-- `BudgetService` — verify status computation
-- `GoalService` — verify ACTIVE/ACHIEVED/EXPIRED status logic
+- `BudgetService` — verify multi-category aggregation; verify EXPENSE-only enforcement; verify no double-counting when a transaction appears in both category and manual mappings
+- `GoalService` — verify ACTIVE/ACHIEVED/EXPIRED status logic; verify INCOME-only validation when linking transactions; verify computed progress matches linked transaction sum
 
 **Integration tests** (`@SpringBootTest` + test MySQL or H2 for schema compatibility):
 - Full auth flow: register → login → access protected endpoint
 - Invitation flow: invite → accept → verify membership
 - Transaction CRUD including balance updates
 - Report aggregation matches manual calculation
+- Budget: create with multiple categories → link transactions → verify spending computation; verify EXPENSE-only and no double-counting
+- Goal: create → link INCOME transactions → verify computed progress and status; verify INCOME-only guard rejects EXPENSE transactions
 
 **Test utilities**:
 - `TestSecurityHelper` — creates `CustomUserDetails` for injection in `@WithUserDetails` or manual SecurityContext setup

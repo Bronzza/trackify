@@ -1,0 +1,138 @@
+You are working on an existing spec-kit project.
+
+Your task is to UPDATE the existing `tasks.md` based on the latest version of `plan.md`.
+
+IMPORTANT:
+- This is NOT a rewrite from scratch.
+- You MUST modify the existing tasks.md.
+- Preserve task numbering and structure as much as possible.
+- Only adjust, add, or remove tasks where required.
+
+---
+
+## Context
+
+The implementation plan (plan.md) has been updated with important architectural changes:
+
+1. Flyway migrations are now COLLAPSED into a single V1 schema
+   - DO NOT introduce new migrations (V2, V3, etc.)
+   - Any schema-related tasks must refer to updating the initial schema
+
+2. Budget and Goal logic has been significantly redesigned
+
+---
+
+## Required Updates
+
+### 1. Budget (MAJOR CHANGES)
+
+#### Behavior:
+- Budget supports MULTIPLE categories
+- Budget supports MANUAL transaction linking
+- Budget values are ALWAYS computed dynamically (no stored fields)
+
+#### Schema updates (within V1):
+- Add `BudgetCategoryMapping` table (budget_id, category_id)
+- Add `BudgetTransactionMapping` table (budget_id, transaction_id)
+
+#### Service logic:
+Update/add tasks for:
+- create/update budget with multiple categories
+- add/remove category from budget
+- manually link/unlink transaction to budget
+- compute budget spending dynamically:
+  - include EXPENSE transactions only
+  - include:
+    - transactions by category
+    - manually linked transactions
+  - avoid double counting (DISTINCT transactions)
+
+#### MyBatis:
+Add/adjust tasks:
+- implement query to compute budget spending:
+  - SUM(amount)
+  - filter by org + date range
+  - EXPENSE only
+  - include category + manual mappings
+  - ensure DISTINCT transaction set
+
+---
+
+### 2. Goal (MAJOR CHANGES)
+
+#### Behavior:
+- Goal progress is computed dynamically
+- NO `current_saved_amount` stored field
+- Only manually linked transactions contribute
+
+#### Schema updates (within V1):
+- Add `GoalTransactionMapping` table (goal_id, transaction_id)
+
+#### Service logic:
+Update/add tasks for:
+- link/unlink transaction to goal
+- compute goal progress via SUM of linked transactions
+- compute goal status:
+  - ACTIVE
+  - ACHIEVED
+  - EXPIRED
+
+#### Constraints:
+- Only INCOME (and optionally TRANSFER_IN) transactions allowed
+- Validation required
+
+---
+
+### 3. Remove outdated logic
+
+You MUST remove or update tasks that:
+- store or update budget "currentSpending"
+- store or update goal "current_saved_amount"
+
+Everything must be computed dynamically.
+
+---
+
+### 4. Transaction Integration
+
+Update tasks in TransactionService:
+- support linking transactions to:
+  - budgets (manual)
+  - goals (manual)
+- no automatic linking logic required
+
+---
+
+### 5. Testing
+
+Update/add tasks for:
+
+#### Budget:
+- multi-category aggregation
+- manual transaction linking
+- double-count prevention
+- EXPENSE-only enforcement
+
+#### Goal:
+- manual linking only
+- INCOME-only validation
+- computed progress
+- goal status calculation
+
+---
+
+### 6. Structure Rules
+
+- Keep existing phase structure (Phase 1–8)
+- Update Phase 7 (Budgets & Goals) heavily
+- Keep naming consistent with plan.md
+- Keep tasks atomic and implementation-focused
+
+---
+
+## Output Requirements
+
+- Return FULL updated `tasks.md`
+- Do NOT include explanations
+- Do NOT include commentary
+- Only output the final tasks.md content

@@ -16,7 +16,7 @@
 
 - [x] T001 [P] Create sealed `ApplicationException` class and all subtypes (`ValidationException`, `AuthenticationException`, `AuthorizationException`, `NotFoundException`, `ConflictException`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/exception/ApplicationException.kt`
 - [x] T002 [P] Add `app.jwt.secret` (Base64-encoded 256-bit key) to `src/main/resources/application.properties` and update `JwtUtil` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/utils/JwtUtil.kt` to read it via `@Value` instead of generating a random key per startup
-- [x] T003 [P] Create Flyway migration `src/main/resources/db/migration/V2__Add_Organization_Type.sql` — adds `type ENUM('PERSONAL','SHARED') NOT NULL DEFAULT 'SHARED'` column to `Organization` table
+- [x] T003 [P] Add `type ENUM('PERSONAL','SHARED') NOT NULL DEFAULT 'SHARED'` column to `Organization` table in `V1__Initial_Schema.sql`
 - [x] T004 [P] Create `OrganizationType` enum (`PERSONAL`, `SHARED`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/OrganizationType.kt`
 
 ### Group B — depends on Group A
@@ -32,7 +32,7 @@
 - [x] T010 [P] Refactor `OrganizationService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/OrganizationService.kt` — update `createOrganizationWithOwner` to accept `OrganizationType` parameter and persist it; replace bare `orElseThrow()` calls with `NotFoundException`; update `addUserToOrganization` to throw `NotFoundException` (user/org not found) and `ConflictException` (duplicate membership). Depends on T001, T006.
 - [x] T011 [P] Create `UserController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/UserController.kt` — single endpoint `GET /api/users/me` that reads the authenticated `CustomUserDetails` from `SecurityContext` and returns `{ id, email, displayName }`. No service layer needed — directly reads from `CustomUserDetails`. Depends on T005.
 
-**Checkpoint**: Build passes (`./gradlew build`). Flyway V2 applies cleanly. `POST /api/auth/register` returns `personalOrganizationId`. `GET /api/users/me` returns current user. JWT secret survives app restarts.
+**Checkpoint**: Build passes (`./gradlew build`). `POST /api/auth/register` returns `personalOrganizationId`. `GET /api/users/me` returns current user. JWT secret survives app restarts.
 
 ---
 
@@ -181,7 +181,7 @@
 
 ### Group A — can start in parallel immediately after Phase 5 checkpoint
 
-- [x] T032 [P] Create Flyway migration `src/main/resources/db/migration/V4__Add_Transfer_And_Currency.sql` — adds the following to existing tables (never modify V1): on `Transaction`: `transfer_id VARCHAR(36) NULL` (links TRANSFER_OUT + TRANSFER_IN pair by shared UUID), `organization_id INT NULL REFERENCES Organization(organization_id)` (denormalized shortcut; populated on every insert to enable DB-level composite constraint), `idempotency_key VARCHAR(255) NULL`, `UNIQUE KEY uq_transaction_org_idempotency_key (organization_id, idempotency_key)` (scopes idempotency per org so the same client key can be reused across different organizations); on `Account`: `currency CHAR(3) NOT NULL DEFAULT 'USD'` (data-model requirement absent from V1); performance indexes on `Transaction`: `CREATE INDEX idx_transaction_account_id ON Transaction(account_id)`, `CREATE INDEX idx_transaction_category_id ON Transaction(category_id)`, `CREATE INDEX idx_transaction_date ON Transaction(transaction_date)`, `CREATE INDEX idx_transaction_type ON Transaction(transaction_type)`
+- [x] T032 [P] Ensure `V1__Initial_Schema.sql` includes the following columns and indexes: on `Transaction`: `transfer_id VARCHAR(36) NULL` (links TRANSFER_OUT + TRANSFER_IN pair by shared UUID), `organization_id INT NULL REFERENCES Organization(organization_id)` (denormalized shortcut; populated on every insert to enable DB-level composite constraint), `idempotency_key VARCHAR(255) NULL`, `UNIQUE KEY uq_transaction_org_idempotency_key (organization_id, idempotency_key)` (scopes idempotency per org so the same client key can be reused across different organizations); on `Account`: `currency CHAR(3) NOT NULL DEFAULT 'USD'`; performance indexes on `Transaction`: `CREATE INDEX idx_transaction_account_id ON Transaction(account_id)`, `CREATE INDEX idx_transaction_category_id ON Transaction(category_id)`, `CREATE INDEX idx_transaction_date ON Transaction(transaction_date)`, `CREATE INDEX idx_transaction_type ON Transaction(transaction_type)`
 - [x] T033 [P] Create `TransactionType` enum (`INCOME`, `EXPENSE`, `TRANSFER_OUT`, `TRANSFER_IN`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/TransactionType.kt`
 
 ### Group B — depends on Group A
@@ -221,7 +221,7 @@
 - [x] T041 [P] [US2] Create account DTOs and `AccountController` — create DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/account/`: `CreateAccountRequestDTO` (`@NotBlank name: String`, `initialBalance: BigDecimal = BigDecimal.ZERO`, `currency: String = "USD"`), `UpdateAccountRequestDTO` (`@NotBlank name: String`), `AccountResponseDTO` (id, name, balance, currency, organizationId); create `AccountController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/AccountController.kt` implementing per contracts/api-endpoints.md: `POST /api/accounts` → 201, `GET /api/accounts` → 200, `GET /api/accounts/{id}` → 200, `PUT /api/accounts/{id}` → 200, `DELETE /api/accounts/{id}` → 204; all endpoints resolve org via `OrganizationContextHolder`. Depends on T039.
 - [x] T042 [US2] Create transaction DTOs and `TransactionController` — create DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/transaction/`: `CreateTransactionRequestDTO` (`@NotNull accountId: Long`, `@NotNull type: TransactionType`, `@Positive @NotNull amount: BigDecimal`, `categoryId: Long?`, `@NotNull transactionDate: LocalDate`, `description: String? (max 500)`, `tagIds: List<Long>?`, `idempotencyKey: String?`), `CreateTransferRequestDTO` (`@NotNull fromAccountId: Long`, `@NotNull toAccountId: Long`, `@Positive @NotNull amount: BigDecimal`, `@NotNull transactionDate: LocalDate`, `description: String?`), `UpdateTransactionRequestDTO` (`amount: BigDecimal?`, `categoryId: Long?`, `transactionDate: LocalDate?`, `description: String?`, `tagIds: List<Long>?`), `TransactionResponseDTO` (id, accountId, type, amount, currency, categoryId, transferId, transactionDate, description, tagIds: List<Long>, isRecurringInstance, createdAt), `TransferResponseDTO` (transferId, `out`: TransactionResponseDTO, `in`: TransactionResponseDTO), `PagedTransactionResponseDTO` (content: List<TransactionResponseDTO>, page, size, totalElements, totalPages); create `TransactionController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/TransactionController.kt` with endpoints: `POST /api/transactions`, `POST /api/transactions/transfer` → 201 with TransferResponseDTO, `GET /api/transactions` (query params: `startDate: LocalDate?`, `endDate: LocalDate?`, `categoryId: Long?`, `tagId: Long?`, `type: TransactionType?`, `accountId: Long?`, `page: Int = 0`, `size: Int = 20`, `sort: String = "transactionDate,desc"`; resolve via Spring MVC `Pageable` argument with `@PageableDefault(size = 20, sort = ["transactionDate"], direction = Sort.Direction.DESC)` — allows clients to override sort field and direction via `?sort=amount,asc` while defaulting to `transactionDate DESC`), `GET /api/transactions/{id}`, `PUT /api/transactions/{id}`, `DELETE /api/transactions/{id}` → 204; all endpoints resolve org via `OrganizationContextHolder`. Depends on T040, T041.
 
-**Checkpoint**: Build passes (`./gradlew build`). Flyway V4 applies cleanly. `POST /api/accounts` creates account with default balance 0. `POST /api/transactions` with `type=EXPENSE` decrements account balance. `PUT /api/transactions/{id}` with a new amount fully reverses old delta and re-applies new delta — account balance reflects only the updated amount. `DELETE /api/transactions/{id}` restores account balance to pre-transaction value. `POST /api/transactions/transfer` updates both fromAccount and toAccount balances atomically. `GET /api/transactions?categoryId=3&startDate=2026-04-01&endDate=2026-04-30` returns a paginated response with correct `totalElements`. Deleting an account that has transactions returns 409. Deleting a category that has transactions returns 409 (CategoryService deferred guard now active via T038). Attempting to `PUT /api/transactions/{id}` on a transfer transaction returns 400.
+**Checkpoint**: Build passes (`./gradlew build`). `POST /api/accounts` creates account with default balance 0. `POST /api/transactions` with `type=EXPENSE` decrements account balance. `PUT /api/transactions/{id}` with a new amount fully reverses old delta and re-applies new delta — account balance reflects only the updated amount. `DELETE /api/transactions/{id}` restores account balance to pre-transaction value. `POST /api/transactions/transfer` updates both fromAccount and toAccount balances atomically. `GET /api/transactions?categoryId=3&startDate=2026-04-01&endDate=2026-04-30` returns a paginated response with correct `totalElements`. Deleting an account that has transactions returns 409. Deleting a category that has transactions returns 409 (CategoryService deferred guard now active via T038). Attempting to `PUT /api/transactions/{id}` on a transfer transaction returns 400.
 
 ### Out of Scope — ScheduledTransaction (FR-023)
 
@@ -233,6 +233,132 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
 - [x] T044 [P] [US2] Write unit tests for transfer operations in `TransactionServiceTest.kt` — `createTransfer` creates exactly 2 `Transaction` rows (TRANSFER_OUT and TRANSFER_IN) sharing the same non-null `transferId`; `createTransfer` applies `-= amount` to fromAccount balance and `+= amount` to toAccount balance; `deleteTransaction` on a TRANSFER_OUT row loads paired TRANSFER_IN via `findByTransferIdAndIdNot` and deletes both; both accounts' balances are correctly reversed on paired delete; `createTransfer` with `fromAccount.currency != toAccount.currency` throws `ValidationException`. Depends on T040.
 - [x] T045 [P] [US2] Write unit tests for idempotency in `TransactionServiceTest.kt` — `createTransaction` with a non-null `idempotencyKey` that already exists in `transactionRepository.findByOrganizationIdAndIdempotencyKey` returns the existing transaction without calling `save`; `createTransaction` with the same `idempotencyKey` in a different org (different `orgId`) creates a new transaction (confirming org-scoped uniqueness); `createTransaction` with `idempotencyKey = null` skips the idempotency check entirely. Depends on T040.
 - [x] T046 [US2] Write an integration test for concurrent balance updates in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/TransactionServiceConcurrencyTest.kt` — extend `AbstractIntegrationTest`; set up one account with initial balance `1000.00`; launch 10 concurrent threads each calling `transactionService.createTransaction(... EXPENSE, amount=10.00 ...)`; use `CountDownLatch` to start all threads simultaneously; after all complete, assert `account.balance == 0.00` (no lost updates) — this test verifies the pessimistic write lock in `findByIdWithLockAndOrgId` prevents race conditions. Depends on T040.
+
+---
+
+## Phase 7: Budgets & Goals
+
+**User Story**: US6 — Budget & Goal Management (Priority: P6)
+**Goal**: Dynamic budget tracking across multiple categories and manually linked transactions; goal progress computed from linked INCOME transactions only.
+
+**Independent Test**: Create budget with 2 categories → link EXPENSE transaction manually → verify spending computed correctly without double-counting → verify EXPENSE-only enforcement; Create goal → link INCOME transaction → verify progress computed → verify status transitions (ACTIVE → ACHIEVED → EXPIRED).
+
+**Schema note**: All tables (`Budget`, `BudgetCategoryMapping`, `BudgetTransactionMapping`, `Goal`, `GoalTransactionMapping`) must exist in `V1__Initial_Schema.sql`. No new Flyway migration files are needed for this phase.
+
+### Group A — can start in parallel after Phase 6 completes
+
+- [ ] T047 [P] Create `BudgetPeriodType` enum (`WEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/BudgetPeriodType.kt`
+- [ ] T048 [P] Create `GoalStatus` enum (`ACTIVE`, `ACHIEVED`, `EXPIRED`) in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/GoalStatus.kt`
+
+### Group B — depends on Group A
+
+- [ ] T049 [P] Create `Budget` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Budget.kt` — maps to `Budget` DB table; fields: `id` (Long PK, `@Column(name = "budget_id")`), `organization` (ManyToOne → Organization, `@JoinColumn(name = "organization_id")`), `name` (String, max 100, not null), `limitAmount` (BigDecimal, `@Column(name = "limit_amount", precision = 19, scale = 2)`, not null), `periodType` (BudgetPeriodType, `@Enumerated(EnumType.STRING)`, `@Column(name = "period_type")`), `startDate` (LocalDate, `@Column(name = "start_date")`), `endDate` (LocalDate, `@Column(name = "end_date")`), `createdBy` (ManyToOne → User, nullable), `updatedBy` (ManyToOne → User, nullable), `createdAt` (LocalDateTime, auto-set, non-updatable), `updatedAt` (LocalDateTime, auto-set). **Do NOT add a `currentSpending` field** — spending is always computed dynamically. Depends on T047.
+- [ ] T050 [P] Create `Goal` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/Goal.kt` — maps to `Goal` DB table; fields: `id` (Long PK, `@Column(name = "goal_id")`), `organization` (ManyToOne → Organization, `@JoinColumn(name = "organization_id")`), `name` (String, max 100, not null), `targetAmount` (BigDecimal, `@Column(name = "target_amount", precision = 19, scale = 2)`, not null), `targetDate` (LocalDate, `@Column(name = "target_date")`), `description` (String, nullable, max 500), `createdBy` (ManyToOne → User, nullable), `updatedBy` (ManyToOne → User, nullable), `createdAt` (LocalDateTime, auto-set, non-updatable), `updatedAt` (LocalDateTime, auto-set). **Do NOT add a `currentSavedAmount` field** — progress is always computed dynamically from linked transactions. Depends on T048.
+- [ ] T051 [P] Create `BudgetCategoryMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/BudgetCategoryMapping.kt` — maps to `BudgetCategoryMapping` DB table; fields: `id` (Long PK), `budget` (ManyToOne → Budget, `@JoinColumn(name = "budget_id")`), `category` (ManyToOne → Category, `@JoinColumn(name = "category_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["budget_id", "category_id"])])`. Depends on T049.
+- [ ] T052 [P] Create `BudgetTransactionMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/BudgetTransactionMapping.kt` — maps to `BudgetTransactionMapping` DB table; fields: `id` (Long PK), `budget` (ManyToOne → Budget, `@JoinColumn(name = "budget_id")`), `transaction` (ManyToOne → Transaction, `@JoinColumn(name = "transaction_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["budget_id", "transaction_id"])])`. Depends on T049.
+- [ ] T053 [P] Create `GoalTransactionMapping` entity in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/entity/GoalTransactionMapping.kt` — maps to `GoalTransactionMapping` DB table; fields: `id` (Long PK), `goal` (ManyToOne → Goal, `@JoinColumn(name = "goal_id")`), `transaction` (ManyToOne → Transaction, `@JoinColumn(name = "transaction_id")`). Add `@Table(uniqueConstraints = [UniqueConstraint(columnNames = ["goal_id", "transaction_id"])])`. Depends on T050.
+
+### Group C — depends on Group B
+
+- [ ] T054 Create `BudgetRepository`, `BudgetCategoryMappingRepository`, and `BudgetTransactionMappingRepository`:
+  - `BudgetRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/BudgetRepository.kt` — extend `JpaRepository<Budget, Long>`; add: `findByOrganizationId(orgId: Long): List<Budget>`, `findByOrganizationIdAndId(orgId: Long, id: Long): Optional<Budget>`
+  - `BudgetCategoryMappingRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/BudgetCategoryMappingRepository.kt` — extend `JpaRepository<BudgetCategoryMapping, Long>`; add: `findByBudgetId(budgetId: Long): List<BudgetCategoryMapping>`, `findByBudgetIdAndCategoryId(budgetId: Long, categoryId: Long): Optional<BudgetCategoryMapping>`, `deleteByBudgetIdAndCategoryId(budgetId: Long, categoryId: Long)`
+  - `BudgetTransactionMappingRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/BudgetTransactionMappingRepository.kt` — extend `JpaRepository<BudgetTransactionMapping, Long>`; add: `findByBudgetId(budgetId: Long): List<BudgetTransactionMapping>`, `findByBudgetIdAndTransactionId(budgetId: Long, transactionId: Long): Optional<BudgetTransactionMapping>`, `deleteByBudgetIdAndTransactionId(budgetId: Long, transactionId: Long)`
+  Depends on T051, T052.
+- [ ] T055 Create `GoalRepository` and `GoalTransactionMappingRepository`:
+  - `GoalRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/GoalRepository.kt` — extend `JpaRepository<Goal, Long>`; add: `findByOrganizationId(orgId: Long): List<Goal>`, `findByOrganizationIdAndId(orgId: Long, id: Long): Optional<Goal>`
+  - `GoalTransactionMappingRepository` at `src/main/kotlin/com/bananaleaf/childcare/trackify/repository/GoalTransactionMappingRepository.kt` — extend `JpaRepository<GoalTransactionMapping, Long>`; add: `findByGoalId(goalId: Long): List<GoalTransactionMapping>`, `findByGoalIdAndTransactionId(goalId: Long, transactionId: Long): Optional<GoalTransactionMapping>`, `deleteByGoalIdAndTransactionId(goalId: Long, transactionId: Long)`
+  Depends on T053.
+
+### Group D — depends on Group C
+
+- [ ] T056 Create `BudgetMapper` MyBatis interface and XML:
+  - `src/main/kotlin/com/bananaleaf/childcare/trackify/mybatis/mapper/BudgetMapper.kt` — annotate with `@Mapper`; declare `selectBudgetSpending(budgetId: Long, startDate: LocalDate, endDate: LocalDate): BigDecimal?`
+  - `src/main/resources/mybatismappers/BudgetMapper.xml` — implement `selectBudgetSpending` using a UNION of two sources: (1) EXPENSE transactions whose `category_id` is in `BudgetCategoryMapping` for `budget_id = #{budgetId}`, (2) EXPENSE transactions in `BudgetTransactionMapping` for `budget_id = #{budgetId}`; wrap both in a subquery selecting DISTINCT `transaction_id` before summing to guarantee no double-counting when a transaction matches both a category mapping and a manual mapping; filter by `transaction_date BETWEEN #{startDate} AND #{endDate}`
+  Depends on T054.
+- [ ] T057 Create `BudgetService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/BudgetService.kt` — implement:
+  - `createBudget(orgId, name, limitAmount, periodType, startDate, endDate, categoryIds: List<Long>, currentUser)` — validates org membership; validates `startDate <= endDate` (`ValidationException`); validates all `categoryIds` belong to org via `CategoryRepository`; persists `Budget`; creates `BudgetCategoryMapping` row for each categoryId
+  - `listBudgets(orgId, currentUser)` — validates membership; returns all budgets; for each, calls `computeCurrentSpending` to populate response DTO
+  - `getBudget(orgId, id, currentUser)` — validates membership; throws `NotFoundException` if not found; calls `computeCurrentSpending` for response
+  - `updateBudget(orgId, id, name?, limitAmount?, periodType?, startDate?, endDate?, currentUser)` — validates membership; requires OWNER or ADMIN; throws `NotFoundException` if not found; updates scalar fields only (category mappings managed via dedicated add/remove endpoints)
+  - `deleteBudget(orgId, id, currentUser)` — validates membership; requires OWNER or ADMIN; deletes budget (DB cascade removes mapping rows)
+  - `addCategoryToBudget(orgId, budgetId, categoryId, currentUser)` — validates membership; validates category belongs to org; throws `ConflictException` if mapping already exists; persists `BudgetCategoryMapping`
+  - `removeCategoryFromBudget(orgId, budgetId, categoryId, currentUser)` — validates membership; throws `NotFoundException` if mapping does not exist; deletes via `budgetCategoryMappingRepository.deleteByBudgetIdAndCategoryId`
+  - `linkTransactionToBudget(orgId, budgetId, transactionId, currentUser)` — validates membership; loads transaction and verifies `transaction.organization.id == orgId` (`NotFoundException` if not); throws `ConflictException` if mapping already exists; persists `BudgetTransactionMapping`
+  - `unlinkTransactionFromBudget(orgId, budgetId, transactionId, currentUser)` — validates membership; throws `NotFoundException` if mapping does not exist; deletes via `budgetTransactionMappingRepository.deleteByBudgetIdAndTransactionId`
+  - `computeCurrentSpending(budgetId: Long, startDate: LocalDate, endDate: LocalDate): BigDecimal` — delegates to `budgetMapper.selectBudgetSpending`; returns `BigDecimal.ZERO` if result is null
+  Depends on T054, T056.
+- [ ] T058 Create `GoalService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/GoalService.kt` — implement:
+  - `createGoal(orgId, name, targetAmount, targetDate, description?, currentUser)` — validates org membership; persists `Goal`
+  - `listGoals(orgId, currentUser)` — validates membership; returns all goals; for each, computes progress and status
+  - `getGoal(orgId, id, currentUser)` — validates membership; throws `NotFoundException` if not found; computes progress and status
+  - `updateGoal(orgId, id, name?, targetAmount?, targetDate?, description?, currentUser)` — validates membership; requires OWNER or ADMIN; throws `NotFoundException` if not found; updates fields
+  - `deleteGoal(orgId, id, currentUser)` — validates membership; requires OWNER or ADMIN; deletes goal (DB cascade removes mapping rows)
+  - `linkTransactionToGoal(orgId, goalId, transactionId, currentUser)` — validates membership; loads transaction; throws `ValidationException("Only INCOME or TRANSFER_IN transactions can be linked to goals")` if `transaction.type` is not `INCOME` or `TRANSFER_IN`; throws `ConflictException` if mapping already exists; persists `GoalTransactionMapping`
+  - `unlinkTransactionFromGoal(orgId, goalId, transactionId, currentUser)` — validates membership; throws `NotFoundException` if mapping does not exist; deletes via `goalTransactionMappingRepository.deleteByGoalIdAndTransactionId`
+  - `computeCurrentSavedAmount(goalId: Long): BigDecimal` — loads all `GoalTransactionMapping` rows for goal; sums `transaction.amount` of each linked transaction; returns `BigDecimal.ZERO` if no links
+  - `computeGoalStatus(goal: Goal, savedAmount: BigDecimal): GoalStatus` — returns `ACHIEVED` if `savedAmount >= goal.targetAmount`; returns `EXPIRED` if `goal.targetDate < LocalDate.now()` and not achieved; returns `ACTIVE` otherwise
+  Depends on T055.
+
+### Group E — depends on Group D
+
+- [ ] T059 Create `BudgetController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/BudgetController.kt` — implement all budget endpoints; add DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/budget/`:
+  - `POST /api/budgets` → `createBudget` → 201; `CreateBudgetRequestDTO` (`@NotBlank name`, `@NotNull @Positive limitAmount: BigDecimal`, `@NotNull periodType: BudgetPeriodType`, `@NotNull startDate: LocalDate`, `@NotNull endDate: LocalDate`, `categoryIds: List<Long> = emptyList()`)
+  - `GET /api/budgets` → `listBudgets`
+  - `GET /api/budgets/{id}` → `getBudget`
+  - `PUT /api/budgets/{id}` → `updateBudget`; `UpdateBudgetRequestDTO` (all fields optional)
+  - `DELETE /api/budgets/{id}` → `deleteBudget` → 204
+  - `POST /api/budgets/{id}/categories` → `addCategoryToBudget`; `BudgetCategoryRequestDTO` (`@NotNull categoryId: Long`)
+  - `DELETE /api/budgets/{id}/categories/{categoryId}` → `removeCategoryFromBudget` → 204
+  - `POST /api/budgets/{id}/transactions` → `linkTransactionToBudget`; `BudgetTransactionRequestDTO` (`@NotNull transactionId: Long`)
+  - `DELETE /api/budgets/{id}/transactions/{transactionId}` → `unlinkTransactionFromBudget` → 204
+  Response DTO: `BudgetResponseDTO` (id, name, limitAmount, periodType, startDate, endDate, currentSpending: BigDecimal, categoryIds: List<Long>). All endpoints read org from `X-Organization-Id` header. Depends on T057.
+- [ ] T060 Create `GoalController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/GoalController.kt` — implement all goal endpoints; add DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/goal/`:
+  - `POST /api/goals` → `createGoal` → 201; `CreateGoalRequestDTO` (`@NotBlank name`, `@NotNull @Positive targetAmount: BigDecimal`, `@NotNull targetDate: LocalDate`, `description: String?`)
+  - `GET /api/goals` → `listGoals`
+  - `GET /api/goals/{id}` → `getGoal`
+  - `PUT /api/goals/{id}` → `updateGoal`; `UpdateGoalRequestDTO` (all fields optional)
+  - `DELETE /api/goals/{id}` → `deleteGoal` → 204
+  - `POST /api/goals/{id}/transactions` → `linkTransactionToGoal`; `GoalTransactionRequestDTO` (`@NotNull transactionId: Long`)
+  - `DELETE /api/goals/{id}/transactions/{transactionId}` → `unlinkTransactionFromGoal` → 204
+  Response DTO: `GoalResponseDTO` (id, name, targetAmount, targetDate, description, currentSavedAmount: BigDecimal, status: GoalStatus). All endpoints read org from `X-Organization-Id` header. Depends on T058.
+
+**Checkpoint**: Build passes. `POST /api/budgets` creates budget with categories. `GET /api/budgets/{id}` returns `currentSpending` computed dynamically — only EXPENSE transactions counted, no double-counting when transaction appears in both category and manual mappings. Adding the same category twice returns 409. Linking an EXPENSE transaction to a goal returns 400. `GET /api/goals/{id}` returns `currentSavedAmount` and correct `status` computed from linked INCOME transactions.
+
+### Group F — depends on Group E (test tasks)
+
+- [ ] T061 [P] Write unit tests for `BudgetService` in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/BudgetServiceTest.kt` — use `@ExtendWith(MockitoExtension::class)`; mock `BudgetRepository`, `BudgetCategoryMappingRepository`, `BudgetTransactionMappingRepository`, `BudgetMapper`, `CategoryRepository`, `TransactionRepository`, `OrganizationContextHolder`; cover: `createBudget` with 2 category IDs creates 2 `BudgetCategoryMapping` rows; `computeCurrentSpending` returns value from `budgetMapper.selectBudgetSpending` (verify correct params passed); `computeCurrentSpending` returns `BigDecimal.ZERO` when mapper returns null; `addCategoryToBudget` with duplicate mapping throws `ConflictException`; `addCategoryToBudget` with category from different org throws `NotFoundException`; `linkTransactionToBudget` with transaction from different org throws `NotFoundException`; `linkTransactionToBudget` with duplicate mapping throws `ConflictException`. Depends on T057.
+- [ ] T062 [P] Write unit tests for `GoalService` in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/GoalServiceTest.kt` — use `@ExtendWith(MockitoExtension::class)`; mock `GoalRepository`, `GoalTransactionMappingRepository`, `TransactionRepository`, `OrganizationContextHolder`; cover: `linkTransactionToGoal` with INCOME transaction succeeds and persists mapping; `linkTransactionToGoal` with EXPENSE transaction throws `ValidationException`; `linkTransactionToGoal` with TRANSFER_IN transaction succeeds; `linkTransactionToGoal` with duplicate mapping throws `ConflictException`; `computeCurrentSavedAmount` sums `amount` of all linked transaction mappings; `computeCurrentSavedAmount` returns `BigDecimal.ZERO` when no mappings exist; `computeGoalStatus` returns `ACHIEVED` when savedAmount >= targetAmount; `computeGoalStatus` returns `EXPIRED` when targetDate is past and savedAmount < targetAmount; `computeGoalStatus` returns `ACTIVE` when targetDate is future and not achieved. Depends on T058.
+
+---
+
+## Phase 8: Financial Reports
+
+**User Story**: US7 — Financial Reports (Priority: P7)
+**Goal**: Aggregated financial summaries for organization financial health monitoring. Reports < 2s for 12 months of data (SC-004).
+
+**Independent Test**: Create transactions across multiple categories → `GET /api/reports/summary?startDate=...&endDate=...` → verify totals match manual sum → verify category breakdown includes all categories with transactions → verify `startDate > endDate` returns 400.
+
+**Parallelism note**: Phase 8 depends only on Phase 6 (Transactions) — it can be built in parallel with Phase 7.
+
+### Group A — can start in parallel after Phase 6 completes (no Phase 7 dependency)
+
+- [ ] T063 Create `ReportMapper` MyBatis interface and XML:
+  - `src/main/kotlin/com/bananaleaf/childcare/trackify/mybatis/mapper/ReportMapper.kt` — annotate with `@Mapper`; declare `selectCategoryBreakdown(orgId: Long, startDate: LocalDate, endDate: LocalDate): List<CategoryBreakdownRow>` and `selectTotals(orgId: Long, startDate: LocalDate, endDate: LocalDate): ReportTotalsRow`; define result data classes in the same file: `data class CategoryBreakdownRow(val categoryId: Long, val categoryName: String, val type: String, val totalAmount: BigDecimal)` and `data class ReportTotalsRow(val totalIncome: BigDecimal, val totalExpense: BigDecimal)`
+  - `src/main/resources/mybatismappers/ReportMapper.xml` — implement `selectCategoryBreakdown`: `SELECT c.category_id, c.name AS categoryName, c.category_type AS type, SUM(t.amount) AS totalAmount FROM Transaction t JOIN Category c ON t.category_id = c.category_id WHERE t.organization_id = #{orgId} AND t.transaction_date BETWEEN #{startDate} AND #{endDate} AND t.transaction_type IN ('INCOME','EXPENSE') GROUP BY c.category_id, c.name, c.category_type ORDER BY totalAmount DESC`; implement `selectTotals`: `SELECT SUM(CASE WHEN transaction_type = 'INCOME' THEN amount ELSE 0 END) AS totalIncome, SUM(CASE WHEN transaction_type = 'EXPENSE' THEN amount ELSE 0 END) AS totalExpense FROM Transaction WHERE organization_id = #{orgId} AND transaction_date BETWEEN #{startDate} AND #{endDate} AND transaction_type IN ('INCOME','EXPENSE')`
+
+### Group B — depends on Group A
+
+- [ ] T064 Create `ReportService` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/ReportService.kt` — implement `getSummaryReport(orgId: Long, startDate: LocalDate, endDate: LocalDate, currentUser: User): SummaryReportDTO`: validates org membership via `OrganizationContextHolder`; validates `startDate <= endDate` (`ValidationException("startDate must not be after endDate")`); calls `reportMapper.selectTotals` and `reportMapper.selectCategoryBreakdown`; assembles and returns `SummaryReportDTO(totalIncome, totalExpense, netBalance = totalIncome - totalExpense, categoryBreakdown)`. Depends on T063.
+
+### Group C — depends on Group B
+
+- [ ] T065 Create report DTOs and `ReportController`:
+  - DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/report/`: `SummaryReportDTO` (totalIncome: BigDecimal, totalExpense: BigDecimal, netBalance: BigDecimal, categoryBreakdown: List<CategoryBreakdownDTO>), `CategoryBreakdownDTO` (categoryId: Long, categoryName: String, type: String, totalAmount: BigDecimal)
+  - `ReportController` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/ReportController.kt` — implement `GET /api/reports/summary` with `@RequestParam @NotNull startDate: LocalDate` and `@RequestParam @NotNull endDate: LocalDate`; resolves org from `X-Organization-Id` via `OrganizationContextHolder`; delegates to `reportService.getSummaryReport`; returns 200 with `SummaryReportDTO`
+  Depends on T064.
+
+**Checkpoint**: Build passes. `GET /api/reports/summary?startDate=2026-01-01&endDate=2026-12-31` returns correct `totalIncome`, `totalExpense`, and `netBalance` summed from all INCOME/EXPENSE transactions in range. `categoryBreakdown` groups by category with correct sums. `startDate > endDate` returns 400. Non-member access returns 403.
 
 ---
 
@@ -260,13 +386,22 @@ Phase 3 (Invitations — US4)       Phase 5 (Categories & Tags — US5)
                 (both depend on Phase 2) └── T031           ← depends on T029
               ↓ (both Phase 3 and Phase 5 must complete)
 Phase 6 (Transactions — US2)
-  ├── T032, T033              ← parallel, no deps (migration + enum)
+  ├── T032, T033              ← parallel, no deps (schema check + enum)
   ├── T034, T035              ← parallel, depend on T032/T033
   ├── T036, T037              ← parallel, depend on T034/T035
   ├── T038                    ← depends on T037 (fix CategoryService guard)
   ├── T039, T040              ← T039 parallel after T036/T037; T040 after T036/T037/T039
   ├── T041, T042              ← T041 parallel after T039; T042 after T040/T041
   └── T043, T044, T045        ← parallel unit tests after T040; T046 depends on T040
+              ↓
+Phase 7 (Budgets & Goals — US6)        Phase 8 (Reports — US7)
+  ├── T047, T048              ←——┐      ├── T063             ← no deps (parallel with Phase 7)
+  ├── T049, T050, T051,          |      ├── T064             ← depends on T063
+  │   T052, T053              ←——┤      └── T065             ← depends on T064
+  ├── T054, T055                 |
+  ├── T056, T057, T058       ←——┤
+  ├── T059, T060             ←——┤
+  └── T061, T062     (both depend on Phase 6)
 ```
 
 ### Task-Level Dependencies
@@ -319,6 +454,25 @@ Phase 6 (Transactions — US2)
 | T044 | T040 | T043, T045 |
 | T045 | T040 | T043, T044 |
 | T046 | T040 | — |
+| T047 | Phase 6 complete | T048, T063 |
+| T048 | Phase 6 complete | T047, T063 |
+| T049 | T047 | T050, T051, T052 |
+| T050 | T048 | T049, T053 |
+| T051 | T049 | T052, T053 |
+| T052 | T049 | T051, T053 |
+| T053 | T050 | T051, T052 |
+| T054 | T051, T052 | T055 |
+| T055 | T053 | T054 |
+| T056 | T054 | T057 |
+| T057 | T054, T056 | T058 |
+| T058 | T055 | T057 |
+| T059 | T057 | T060 |
+| T060 | T058 | T059 |
+| T061 | T057 | T062 |
+| T062 | T058 | T061 |
+| T063 | Phase 6 complete | T047, T048 |
+| T064 | T063 | — |
+| T065 | T064 | — |
 
 ---
 
@@ -329,7 +483,7 @@ Phase 6 (Transactions — US2)
 ```
 Task T001: Create ApplicationException sealed class hierarchy
 Task T002: Externalize JWT secret in JwtUtil + application.properties
-Task T003: Create V2 migration SQL file
+Task T003: Add Organization.type column to V1 schema
 Task T004: Create OrganizationType enum
 ```
 
@@ -400,7 +554,7 @@ Task T031: Create CategoryController
 ### Phase 6 — Group A (launch together)
 
 ```
-Task T032: Create V4 Flyway migration (transfer_id + currency)
+Task T032: Verify V1 schema includes transfer_id, currency, idempotency columns
 Task T033: Create TransactionType enum
 ```
 
@@ -437,6 +591,48 @@ Task T045: TransactionService idempotency tests                ← parallel
 Task T046: Concurrency integration test (CountDownLatch)       ← after T043/T044 complete
 ```
 
+### Phase 7 — Group A (launch together after Phase 6)
+
+```
+Task T047: Create BudgetPeriodType enum
+Task T048: Create GoalStatus enum
+```
+
+### Phase 7 — Group B (after Group A, mostly parallel)
+
+```
+Task T049: Create Budget entity (no currentSpending field)
+Task T050: Create Goal entity (no currentSavedAmount field)   ← parallel with T049
+Task T051: Create BudgetCategoryMapping entity                ← after T049
+Task T052: Create BudgetTransactionMapping entity             ← after T049, parallel with T051
+Task T053: Create GoalTransactionMapping entity               ← after T050
+```
+
+### Phase 7 — Group C and beyond (sequential per stream)
+
+```
+Budget stream:                           Goal stream:
+T054: Budget + mapping repositories      T055: Goal + mapping repositories
+  ↓                                        ↓
+T056: BudgetMapper (MyBatis + XML)       T058: GoalService
+  ↓
+T057: BudgetService
+  ↓                                        ↓
+T059: BudgetController                   T060: GoalController
+  ↓                                        ↓
+T061: BudgetService unit tests           T062: GoalService unit tests
+```
+
+### Phase 8 — sequential (can run in parallel with Phase 7)
+
+```
+Task T063: ReportMapper interface + XML (category breakdown + totals queries)
+  ↓
+Task T064: ReportService (delegates to MyBatis, validates date range)
+  ↓
+Task T065: ReportController + DTOs (GET /api/reports/summary)
+```
+
 ---
 
 ## Implementation Strategy
@@ -453,7 +649,9 @@ Task T046: Concurrency integration test (CountDownLatch)       ← after T043/T0
 2. Phase 2 complete → shared org management functional; unblocks Phases 3, 5 (can run in parallel)
 3. Phase 3 complete → invitation flow live; Phase 5 complete → category/tag management live
 4. Phase 6 complete → core value proposition delivered: users can record, update, and delete financial transactions with live account balance tracking
-5. Each phase adds one independently testable capability without breaking previous phases
+5. Phase 7 complete → proactive financial management: budgets with dynamic multi-category spending and goals with computed progress
+6. Phase 8 complete → financial reporting: aggregated summaries with category breakdown
+7. Each phase adds one independently testable capability without breaking previous phases
 
 ### Parallel Team Opportunity (Phases 3 and 5)
 
@@ -465,6 +663,17 @@ Phase 2 complete
     └── Developer B: Phase 5 (T023/T024 → T025/T026 → T027/T028 → T029 → T030 → T031)
 ```
 
+### Parallel Team Opportunity (Phases 7 and 8)
+
+Once Phase 6 is done, Phases 7 and 8 have **no dependency on each other** and can be built in parallel:
+
+```
+Phase 6 complete
+    ├── Developer A: Phase 7 — Budget stream (T047/T049/T051/T052 → T054 → T056 → T057 → T059 → T061)
+    │                          Goal stream   (T048/T050/T053 → T055 → T058 → T060 → T062)
+    └── Developer B: Phase 8 (T063 → T064 → T065)
+```
+
 ### Phase 6 Internal Parallelism
 
 Within Phase 6, Groups A, B, and C offer meaningful parallelism:
@@ -472,7 +681,7 @@ Within Phase 6, Groups A, B, and C offer meaningful parallelism:
 ```
 Phase 5 + Phase 3 complete
     ↓
-T032 (migration) ── T033 (enum)                   ← Group A, launch together
+T032 (schema check) ── T033 (enum)                ← Group A, launch together
     ↓
 T034 (Account entity) ── T035 (Transaction entity) ← Group B, parallel
     ↓
@@ -491,22 +700,26 @@ T041 (AccountController) ── T042 (TransactionController) ← Group E, T041 p
 ## Notes
 
 - `[P]` marks tasks that operate on different files and can run in parallel
-- `[US3]` maps to User Story 3, `[US4]` to User Story 4, `[US5]` to User Story 5, `[US2]` to User Story 2 (priorities from spec.md)
+- `[US3]` maps to User Story 3, `[US4]` to User Story 4, `[US5]` to User Story 5, `[US2]` to User Story 2, `[US6]` to User Story 6, `[US7]` to User Story 7 (priorities from spec.md)
 - The `CategoryService` stub in T016 is intentionally minimal — T029 replaces it with the full implementation
 - T029's deletion guard uses `@Autowired(required = false)` on `TransactionRepository` — this means the guard is safely skipped until Phase 6 creates the entity; T038 replaces this with a proper required injection
 - Phase 3 and Phase 5 have no inter-dependency and can run in parallel after Phase 2
+- Phase 7 and Phase 8 have no inter-dependency and can run in parallel after Phase 6
 - All request DTOs must use `@NotBlank`, `@NotNull`, `@Positive`, `@Email` as appropriate; controllers must annotate params with `@Valid` to trigger `GlobalExceptionHandler`'s validation error mapping
-- Never modify `V1__Initial_Schema.sql` — migrations must always be new files (V2, V3, V4…)
+- **All schema is defined in `V1__Initial_Schema.sql`** — Flyway migrations have been collapsed into a single file. Do NOT create new migration files (V2, V3, etc.) for any remaining phases. All Budget, Goal, and mapping tables must exist in V1.
 - The `Invitation` entity maps to the `OrganizationInvite` table (V1 name) — verify column names match before persisting
-- The V4 migration adds to `Transaction`: `transfer_id VARCHAR(36) NULL`, `organization_id INT NULL` (denormalized for idempotency constraint), `idempotency_key VARCHAR(255) NULL`, `UNIQUE KEY uq_transaction_org_idempotency_key (organization_id, idempotency_key)`, and 4 performance indexes (`account_id`, `category_id`, `transaction_date`, `transaction_type`); adds to `Account`: `currency CHAR(3) NOT NULL DEFAULT 'USD'`
 - All balance mutations in `TransactionService` must acquire a pessimistic write lock via `accountRepository.findByIdWithLockAndOrgId(id, orgId)` to prevent concurrent balance corruption (SC-006); the org filter in the lock query also enforces org isolation at the row-lock level
 - `updateTransaction` must fully reverse the previous balance impact before applying new values — this covers amount changes, type changes, and account changes in a single atomic operation
 - `createTransfer` creates TRANSFER_OUT + TRANSFER_IN as two separate `Transaction` rows sharing the same UUID `transferId`; both rows are persisted in a single `@Transactional` call
 - `TransactionRepository` extends `JpaSpecificationExecutor<Transaction>` to enable dynamic multi-filter queries without custom JPQL per filter combination
-- The `Account` entity does not have a `currency` column in V1; V4 migration adds it with `DEFAULT 'USD'` to be backward-compatible with existing rows
 - All monetary values (Account.balance, Transaction.amount) use `BigDecimal` with `precision = 19, scale = 2` in JPA mappings — scale 2 aligns with cent-level monetary arithmetic in single-currency v1; all service-layer balance deltas normalize amounts to scale 2 with `RoundingMode.HALF_UP` before application
 - Cross-currency transfers are not supported in v1 — `createTransfer` validates `fromAccount.currency == toAccount.currency` and throws `ValidationException("Cross-currency transfers not supported")` if they differ
-- Idempotency is scoped per organization: the same `idempotencyKey` value may be reused in different orgs — the V4 migration enforces `UNIQUE(organization_id, idempotency_key)` at the DB level; `Transaction.organization` is a denormalized FK populated on every insert to enable this constraint
+- Idempotency is scoped per organization: the same `idempotencyKey` value may be reused in different orgs — enforced via `UNIQUE(organization_id, idempotency_key)` at the DB level; `Transaction.organization` is a denormalized FK populated on every insert to enable this constraint
 - Transfer transactions (`transferId != null`) are immutable: `updateTransaction` throws `ValidationException("Transfers cannot be updated")` immediately; to correct a transfer, delete both sides (which happens atomically) and recreate
 - INCOME/EXPENSE transactions must have a non-null `categoryId` that belongs to the same organization; TRANSFER_OUT/TRANSFER_IN must have `categoryId = null` — both rules are centralized in a private category enforcement helper in `TransactionService` and called from both `createTransaction` and `updateTransaction`
 - All four balance-modifying methods use `accountRepository.findByIdWithLockAndOrgId(id, orgId)` — the org filter in the lock query is a defense-in-depth measure that prevents a compromised `orgId` from locking and mutating an account in a different organization
+- **Budget `currentSpending` is NEVER stored** — it is always computed dynamically by `BudgetMapper.selectBudgetSpending`; the MyBatis query uses a DISTINCT subquery (UNION of category-mapped and manually-mapped transactions) to guarantee no double-counting even when a transaction matches both mappings
+- **Goal `currentSavedAmount` is NEVER stored** — it is always computed by summing the `amount` of all transactions linked via `GoalTransactionMapping`; only INCOME and TRANSFER_IN transactions may be linked; `GoalService.linkTransactionToGoal` enforces this with a `ValidationException`
+- `GoalService.computeGoalStatus` is pure (no DB call) — it takes `goal` and `savedAmount` as parameters and returns `ACHIEVED`, `EXPIRED`, or `ACTIVE` based on comparison to `targetAmount` and `LocalDate.now()`; this makes it trivially unit-testable
+- Budget category mappings and transaction mappings have DB-level unique constraints (`@Table(uniqueConstraints)` on the entity) — service-layer `ConflictException` is a user-friendly guard, the DB constraint is the safety net
+- `BudgetMapper.xml` is the only place the double-counting prevention logic lives — if the SQL changes, unit tests for `BudgetService` should mock the mapper; an integration test (optional) should verify the SQL directly against a test DB
