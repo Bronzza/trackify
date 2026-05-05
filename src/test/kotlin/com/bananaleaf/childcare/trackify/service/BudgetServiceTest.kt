@@ -3,12 +3,15 @@ package com.bananaleaf.childcare.trackify.service
 import com.bananaleaf.childcare.trackify.exception.ConflictException
 import com.bananaleaf.childcare.trackify.exception.NotFoundException
 import com.bananaleaf.childcare.trackify.exception.ValidationException
+import com.bananaleaf.childcare.trackify.model.dto.budget.BudgetCategoryRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.budget.CreateBudgetRequestDTO
 import com.bananaleaf.childcare.trackify.model.entity.Budget
 import com.bananaleaf.childcare.trackify.model.entity.BudgetCategoryMapping
 import com.bananaleaf.childcare.trackify.model.entity.Category
 import com.bananaleaf.childcare.trackify.model.entity.Organization
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.model.enums.AuthProvider
+import com.bananaleaf.childcare.trackify.model.enums.BudgetPeriodType
 import com.bananaleaf.childcare.trackify.model.enums.CategoryType
 import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
 import com.bananaleaf.childcare.trackify.repository.BudgetCategoryMappingRepository
@@ -81,7 +84,11 @@ class BudgetServiceTest {
         whenever(budgetRepository.save(any<Budget>())).thenAnswer { it.arguments[0] as Budget }
         whenever(budgetCategoryMappingRepository.save(any<BudgetCategoryMapping>())).thenAnswer { it.arguments[0] as BudgetCategoryMapping }
 
-        budgetService.createBudget(10L, "Monthly Expenses", BigDecimal("500.00"), null, today, today.plusMonths(1), listOf(1L, 2L), user)
+        budgetService.createBudget(
+            10L,
+            CreateBudgetRequestDTO("Monthly Expenses", BigDecimal("500.00"), BudgetPeriodType.MONTHLY, today, today.plusMonths(1), listOf(1L, 2L)),
+            user
+        )
 
         verify(budgetRepository).save(any<Budget>())
         verify(budgetCategoryMappingRepository, times(2)).save(any<BudgetCategoryMapping>())
@@ -92,7 +99,11 @@ class BudgetServiceTest {
         stubMember()
 
         assertThrows<ValidationException> {
-            budgetService.createBudget(10L, "Empty Budget", BigDecimal("100.00"), null, today, null, emptyList(), user)
+            budgetService.createBudget(
+                10L,
+                CreateBudgetRequestDTO("Empty Budget", BigDecimal("100.00"), BudgetPeriodType.MONTHLY, today, null, emptyList()),
+                user
+            )
         }
     }
 
@@ -102,7 +113,11 @@ class BudgetServiceTest {
         whenever(budgetRepository.existsByOrganizationIdAndName(10L, "Monthly Expenses")).thenReturn(true)
 
         assertThrows<ConflictException> {
-            budgetService.createBudget(10L, "Monthly Expenses", BigDecimal("500.00"), null, today, null, listOf(1L), user)
+            budgetService.createBudget(
+                10L,
+                CreateBudgetRequestDTO("Monthly Expenses", BigDecimal("500.00"), BudgetPeriodType.MONTHLY, today, null, listOf(1L)),
+                user
+            )
         }
     }
 
@@ -111,8 +126,11 @@ class BudgetServiceTest {
         stubMember()
 
         assertThrows<ValidationException> {
-            budgetService.createBudget(10L, "Bad Dates", BigDecimal("100.00"), null,
-                today.plusDays(5), today, listOf(1L), user)
+            budgetService.createBudget(
+                10L,
+                CreateBudgetRequestDTO("Bad Dates", BigDecimal("100.00"), BudgetPeriodType.MONTHLY, today.plusDays(5), today, listOf(1L)),
+                user
+            )
         }
     }
 
@@ -124,7 +142,11 @@ class BudgetServiceTest {
         whenever(categoryRepository.findByOrganizationIdAndId(10L, 99L)).thenReturn(Optional.empty())
 
         assertThrows<NotFoundException> {
-            budgetService.createBudget(10L, "Budget", BigDecimal("100.00"), null, today, null, listOf(99L), user)
+            budgetService.createBudget(
+                10L,
+                CreateBudgetRequestDTO("Budget", BigDecimal("100.00"), BudgetPeriodType.MONTHLY, today, null, listOf(99L)),
+                user
+            )
         }
     }
 
@@ -167,7 +189,7 @@ class BudgetServiceTest {
         )
 
         assertThrows<ConflictException> {
-            budgetService.addCategoryToBudget(10L, 1L, 1L, user)
+            budgetService.addCategoryToBudget(10L, 1L, BudgetCategoryRequestDTO(1L), user)
         }
     }
 
@@ -179,7 +201,7 @@ class BudgetServiceTest {
         whenever(categoryRepository.findByOrganizationIdAndId(10L, 99L)).thenReturn(Optional.empty())
 
         assertThrows<NotFoundException> {
-            budgetService.addCategoryToBudget(10L, 1L, 99L, user)
+            budgetService.addCategoryToBudget(10L, 1L, BudgetCategoryRequestDTO(99L), user)
         }
     }
 
@@ -193,7 +215,7 @@ class BudgetServiceTest {
         whenever(budgetCategoryMappingRepository.findByBudgetIdAndCategoryId(1L, 2L)).thenReturn(Optional.empty())
         whenever(budgetCategoryMappingRepository.save(any<BudgetCategoryMapping>())).thenAnswer { it.arguments[0] as BudgetCategoryMapping }
 
-        budgetService.addCategoryToBudget(10L, 1L, 2L, user)
+        budgetService.addCategoryToBudget(10L, 1L, BudgetCategoryRequestDTO(2L), user)
 
         val captor = argumentCaptor<BudgetCategoryMapping>()
         verify(budgetCategoryMappingRepository).save(captor.capture())

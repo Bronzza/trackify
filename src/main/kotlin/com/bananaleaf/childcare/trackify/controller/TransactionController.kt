@@ -49,11 +49,7 @@ class TransactionController(
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         return ResponseEntity.status(HttpStatus.CREATED).body(
-            transactionService.createTransaction(
-                org.id!!, request.accountId, request.type, request.amount,
-                request.categoryId, request.transactionDate, request.description,
-                request.tagIds, request.idempotencyKey, request.budgetId, request.goalId, user
-            ).toResponseDTO()
+            transactionService.createTransaction(org.id!!, request, user).toResponseDTO()
         )
     }
 
@@ -66,10 +62,7 @@ class TransactionController(
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         return ResponseEntity.status(HttpStatus.CREATED).body(
-            transactionService.createTransfer(
-                org.id!!, request.fromAccountId, request.toAccountId, request.amount,
-                request.transactionDate, request.description, user
-            ).toTransferResponseDTO()
+            transactionService.createTransfer(org.id!!, request, user).toTransferResponseDTO()
         )
     }
 
@@ -115,11 +108,7 @@ class TransactionController(
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
         return ResponseEntity.ok(
-            transactionService.updateTransaction(
-                org.id!!, id, request.amount, request.categoryId,
-                request.transactionDate, request.description, request.tagIds,
-                request.budgetId, request.goalId, user
-            ).toResponseDTO()
+            transactionService.updateTransaction(org.id!!, id, request, user).toResponseDTO()
         )
     }
 

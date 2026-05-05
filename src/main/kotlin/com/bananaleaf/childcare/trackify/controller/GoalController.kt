@@ -36,7 +36,7 @@ class GoalController(
     ): ResponseEntity<GoalResponseDTO> {
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val goal = goalService.createGoal(org.id!!, request.name, request.targetAmount, request.targetDate, user)
+        val goal = goalService.createGoal(org.id!!, request, user)
         val savedAmount = goalService.computeCurrentSavedAmount(goal.id!!)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(goal.toResponseDTO(savedAmount, goalService.computeGoalStatus(goal, savedAmount)))
@@ -78,7 +78,7 @@ class GoalController(
     ): ResponseEntity<GoalResponseDTO> {
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val goal = goalService.updateGoal(org.id!!, id, request.name, request.targetAmount, request.targetDate, user)
+        val goal = goalService.updateGoal(org.id!!, id, request, user)
         val savedAmount = goalService.computeCurrentSavedAmount(goal.id!!)
         return ResponseEntity.ok(goal.toResponseDTO(savedAmount, goalService.computeGoalStatus(goal, savedAmount)))
     }

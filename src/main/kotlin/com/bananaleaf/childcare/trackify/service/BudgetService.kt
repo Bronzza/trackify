@@ -9,7 +9,9 @@ import com.bananaleaf.childcare.trackify.model.entity.Budget
 import com.bananaleaf.childcare.trackify.model.entity.BudgetCategoryMapping
 import com.bananaleaf.childcare.trackify.model.entity.OrganizationRole
 import com.bananaleaf.childcare.trackify.model.entity.User
-import com.bananaleaf.childcare.trackify.model.enums.BudgetPeriodType
+import com.bananaleaf.childcare.trackify.model.dto.budget.BudgetCategoryRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.budget.CreateBudgetRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.budget.UpdateBudgetRequestDTO
 import com.bananaleaf.childcare.trackify.repository.BudgetCategoryMappingRepository
 import com.bananaleaf.childcare.trackify.repository.BudgetRepository
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
@@ -35,24 +37,22 @@ class BudgetService(
 
     fun createBudget(
         orgId: Long,
-        name: String,
-        budgetAmount: BigDecimal,
-        periodType: BudgetPeriodType?,
-        startDate: LocalDate,
-        endDate: LocalDate?,
-        categoryIds: List<Long>,
+        request: CreateBudgetRequestDTO,
         currentUser: User
     ): Budget {
         requireMembership(orgId, currentUser)
-        if (categoryIds.isEmpty()) {
-            throw ValidationException("Budget must have at least one category")
-        }
-        if (endDate != null && startDate > endDate) {
-            throw ValidationException("startDate must not be after endDate")
-        }
-        if (budgetRepository.existsByOrganizationIdAndName(orgId, name)) {
-            throw ConflictException("Budget with this name already exists")
-        }
+
+        val name = request.name
+        val budgetAmount = request.budgetAmount
+        val periodType = request.periodType
+        val startDate = request.startDate
+        val endDate = request.endDate
+        val categoryIds = request.categoryIds
+
+        validateCategoryIdsNotEmpty(categoryIds)
+        validateDateRange(startDate, endDate)
+        validateBudgetNameUnique(orgId, name)
+
         val org = organizationRepository.findById(orgId)
             .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
 
@@ -97,26 +97,25 @@ class BudgetService(
     fun updateBudget(
         orgId: Long,
         id: Long,
-        name: String?,
-        budgetAmount: BigDecimal?,
-        periodType: BudgetPeriodType?,
-        startDate: LocalDate?,
-        endDate: LocalDate?,
+        request: UpdateBudgetRequestDTO,
         currentUser: User
     ): Budget {
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.ADMIN)
+
+        val name = request.name
+        val budgetAmount = request.budgetAmount
+        val periodType = request.periodType
+        val startDate = request.startDate
+        val endDate = request.endDate
+
         val budget = budgetRepository.findByOrganizationIdAndId(orgId, id)
             .orElseThrow { NotFoundException("Budget not found") }
 
-        if (name != null && name != budget.name && budgetRepository.existsByOrganizationIdAndName(orgId, name)) {
-            throw ConflictException("Budget with this name already exists")
-        }
+        validateBudgetNameChangeConflict(orgId, name, budget.name)
 
         val effectiveStart = startDate ?: budget.startDate
         val effectiveEnd = endDate ?: budget.endDate
-        if (effectiveEnd != null && effectiveStart > effectiveEnd) {
-            throw ValidationException("startDate must not be after endDate")
-        }
+        validateDateRange(effectiveStart, effectiveEnd)
 
         name?.let { budget.name = it }
         budgetAmount?.let { budget.budgetAmount = it }
@@ -135,15 +134,16 @@ class BudgetService(
         budgetRepository.delete(budget)
     }
 
-    fun addCategoryToBudget(orgId: Long, budgetId: Long, categoryId: Long, currentUser: User) {
+    fun addCategoryToBudget(orgId: Long, budgetId: Long, request: BudgetCategoryRequestDTO, currentUser: User) {
         requireMembership(orgId, currentUser)
+
+        val categoryId = request.categoryId
+
         val budget = budgetRepository.findByOrganizationIdAndId(orgId, budgetId)
             .orElseThrow { NotFoundException("Budget not found") }
         val category = categoryRepository.findByOrganizationIdAndId(orgId, categoryId)
             .orElseThrow { NotFoundException("Category not found in organization") }
-        if (budgetCategoryMappingRepository.findByBudgetIdAndCategoryId(budgetId, categoryId).isPresent) {
-            throw ConflictException("Category is already linked to this budget")
-        }
+        validateCategoryNotLinked(budgetId, categoryId)
         budgetCategoryMappingRepository.save(BudgetCategoryMapping(budget = budget, category = category))
     }
 
@@ -151,9 +151,7 @@ class BudgetService(
         requireMembership(orgId, currentUser)
         budgetRepository.findByOrganizationIdAndId(orgId, budgetId)
             .orElseThrow { NotFoundException("Budget not found") }
-        if (budgetCategoryMappingRepository.findByBudgetIdAndCategoryId(budgetId, categoryId).isEmpty) {
-            throw NotFoundException("Category is not linked to this budget")
-        }
+        validateCategoryLinked(budgetId, categoryId)
         budgetCategoryMappingRepository.deleteByBudgetIdAndCategoryId(budgetId, categoryId)
     }
 
@@ -173,6 +171,42 @@ class BudgetService(
     fun findByOrgAndId(orgId: Long, budgetId: Long): Budget {
         return budgetRepository.findByOrganizationIdAndId(orgId, budgetId)
             .orElseThrow { NotFoundException("Budget not found in organization") }
+    }
+
+    private fun validateCategoryIdsNotEmpty(categoryIds: List<Long>) {
+        if (categoryIds.isEmpty()) {
+            throw ValidationException("Budget must have at least one category")
+        }
+    }
+
+    private fun validateDateRange(startDate: LocalDate, endDate: LocalDate?) {
+        if (endDate != null && startDate > endDate) {
+            throw ValidationException("startDate must not be after endDate")
+        }
+    }
+
+    private fun validateBudgetNameUnique(orgId: Long, name: String) {
+        if (budgetRepository.existsByOrganizationIdAndName(orgId, name)) {
+            throw ConflictException("Budget with this name already exists")
+        }
+    }
+
+    private fun validateBudgetNameChangeConflict(orgId: Long, newName: String?, currentName: String) {
+        if (newName != null && newName != currentName && budgetRepository.existsByOrganizationIdAndName(orgId, newName)) {
+            throw ConflictException("Budget with this name already exists")
+        }
+    }
+
+    private fun validateCategoryNotLinked(budgetId: Long, categoryId: Long) {
+        if (budgetCategoryMappingRepository.findByBudgetIdAndCategoryId(budgetId, categoryId).isPresent) {
+            throw ConflictException("Category is already linked to this budget")
+        }
+    }
+
+    private fun validateCategoryLinked(budgetId: Long, categoryId: Long) {
+        if (budgetCategoryMappingRepository.findByBudgetIdAndCategoryId(budgetId, categoryId).isEmpty) {
+            throw NotFoundException("Category is not linked to this budget")
+        }
     }
 
     private fun requireMembership(orgId: Long, currentUser: User) {

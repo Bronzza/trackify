@@ -1,6 +1,7 @@
 package com.bananaleaf.childcare.trackify.service
 
 import com.bananaleaf.childcare.trackify.AbstractIntegrationTest
+import com.bananaleaf.childcare.trackify.model.dto.transaction.CreateTransactionRequestDTO
 import com.bananaleaf.childcare.trackify.model.entity.Account
 import com.bananaleaf.childcare.trackify.model.enums.CategoryType
 import com.bananaleaf.childcare.trackify.model.enums.TransactionType
@@ -55,8 +56,9 @@ class TransactionServiceConcurrencyTest : AbstractIntegrationTest() {
                 try {
                     startLatch.await()
                     transactionService.createTransaction(
-                        orgId, account.id!!, TransactionType.EXPENSE, BigDecimal("100.00"),
-                        expenseCategory.id!!, LocalDate.now(), "Concurrency test", null, null, null, null, user
+                        orgId,
+                        CreateTransactionRequestDTO(account.id!!, TransactionType.EXPENSE, BigDecimal("100.00"), expenseCategory.id!!, LocalDate.now(), "Concurrency test", null, null),
+                        user
                     )
                 } catch (e: Throwable) {
                     errors.add(e)

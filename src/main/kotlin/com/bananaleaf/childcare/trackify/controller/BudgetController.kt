@@ -36,10 +36,7 @@ class BudgetController(
     ): ResponseEntity<BudgetResponseDTO> {
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val budget = budgetService.createBudget(
-            org.id!!, request.name, request.budgetAmount, request.periodType,
-            request.startDate, request.endDate, request.categoryIds, user
-        )
+        val budget = budgetService.createBudget(org.id!!, request, user)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(budgetService.toResponse(budget))
     }
@@ -74,10 +71,7 @@ class BudgetController(
     ): ResponseEntity<BudgetResponseDTO> {
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        val budget = budgetService.updateBudget(
-            org.id!!, id, request.name, request.budgetAmount, request.periodType,
-            request.startDate, request.endDate, user
-        )
+        val budget = budgetService.updateBudget(org.id!!, id, request, user)
         return ResponseEntity.ok(budgetService.toResponse(budget))
     }
 
@@ -102,7 +96,7 @@ class BudgetController(
     ): ResponseEntity<Void> {
         val user = userDetails.getUser()
         val org = organizationContextHolder.resolve(httpRequest, user)
-        budgetService.addCategoryToBudget(org.id!!, id, request.categoryId, user)
+        budgetService.addCategoryToBudget(org.id!!, id, request, user)
         return ResponseEntity.noContent().build()
     }
 

@@ -12,6 +12,9 @@ import com.bananaleaf.childcare.trackify.model.entity.Tag
 import com.bananaleaf.childcare.trackify.model.entity.Transaction
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.model.enums.TransactionType
+import com.bananaleaf.childcare.trackify.model.dto.transaction.CreateTransactionRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.transaction.CreateTransferRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.transaction.UpdateTransactionRequestDTO
 import com.bananaleaf.childcare.trackify.repository.AccountRepository
 import com.bananaleaf.childcare.trackify.repository.BudgetRepository
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
@@ -59,19 +62,21 @@ class TransactionService(
     @Transactional
     fun createTransaction(
         orgId: Long,
-        accountId: Long,
-        type: TransactionType,
-        amount: BigDecimal,
-        categoryId: Long?,
-        transactionDate: LocalDate,
-        description: String?,
-        tagIds: List<Long>?,
-        idempotencyKey: String?,
-        budgetId: Long?,
-        goalId: Long?,
+        request: CreateTransactionRequestDTO,
         currentUser: User
     ): Transaction {
         requireMembership(orgId, currentUser)
+
+        val accountId = request.accountId
+        val type = request.type
+        val amount = request.amount
+        val categoryId = request.categoryId
+        val transactionDate = request.transactionDate
+        val description = request.description
+        val tagIds = request.tagIds
+        val idempotencyKey = request.idempotencyKey
+        val budgetId = request.budgetId
+        val goalId = request.goalId
 
         if (idempotencyKey != null) {
             val existing = transactionRepository.findByOrganizationIdAndIdempotencyKey(orgId, idempotencyKey)
@@ -117,18 +122,18 @@ class TransactionService(
     @Transactional
     fun createTransfer(
         orgId: Long,
-        fromAccountId: Long,
-        toAccountId: Long,
-        amount: BigDecimal,
-        transactionDate: LocalDate,
-        description: String?,
+        request: CreateTransferRequestDTO,
         currentUser: User
     ): Pair<Transaction, Transaction> {
         requireMembership(orgId, currentUser)
 
-        if (fromAccountId == toAccountId) {
-            throw ValidationException("Source and destination accounts must be different")
-        }
+        val fromAccountId = request.fromAccountId
+        val toAccountId = request.toAccountId
+        val amount = request.amount
+        val transactionDate = request.transactionDate
+        val description = request.description
+
+        validateDifferentAccounts(fromAccountId, toAccountId)
 
         val normalizedAmount = normalizeAmount(amount)
         val transferId = UUID.randomUUID().toString()
@@ -139,9 +144,7 @@ class TransactionService(
         val lockedTo = accountRepository.findByIdWithLockAndOrgId(toAccountId, orgId)
             .orElseThrow { NotFoundException("Destination account not found") }
 
-        if (lockedFrom.currency != lockedTo.currency) {
-            throw ValidationException("Cross-currency transfers not supported")
-        }
+        validateSameCurrency(lockedFrom, lockedTo)
 
         lockedFrom.balance = lockedFrom.balance.subtract(normalizedAmount)
         lockedTo.balance = lockedTo.balance.add(normalizedAmount)
@@ -204,23 +207,23 @@ class TransactionService(
     fun updateTransaction(
         orgId: Long,
         id: Long,
-        newAmount: BigDecimal?,
-        newCategoryId: Long?,
-        newTransactionDate: LocalDate?,
-        newDescription: String?,
-        newTagIds: List<Long>?,
-        newBudgetId: Long?,
-        newGoalId: Long?,
+        request: UpdateTransactionRequestDTO,
         currentUser: User
     ): Transaction {
         requireMembership(orgId, currentUser)
 
+        val newAmount = request.amount
+        val newCategoryId = request.categoryId
+        val newTransactionDate = request.transactionDate
+        val newDescription = request.description
+        val newTagIds = request.tagIds
+        val newBudgetId = request.budgetId
+        val newGoalId = request.goalId
+
         val transaction = transactionRepository.findByIdAndAccountOrganizationId(id, orgId)
             .orElseThrow { NotFoundException(TRANSACTION_NOT_FOUND) }
 
-        if (transaction.transferId != null) {
-            throw ValidationException("Transfers cannot be updated — delete and recreate instead")
-        }
+        validateNotTransfer(transaction)
 
         val oldAmount = transaction.amount
         val effectiveAmount = if (newAmount != null) normalizeAmount(newAmount) else oldAmount
@@ -277,6 +280,24 @@ class TransactionService(
             reverseBalanceDelta(lockedAccount, transaction.type, transaction.amount)
             accountRepository.save(lockedAccount)
             transactionRepository.delete(transaction)
+        }
+    }
+
+    private fun validateDifferentAccounts(fromAccountId: Long, toAccountId: Long) {
+        if (fromAccountId == toAccountId) {
+            throw ValidationException("Source and destination accounts must be different")
+        }
+    }
+
+    private fun validateSameCurrency(from: Account, to: Account) {
+        if (from.currency != to.currency) {
+            throw ValidationException("Cross-currency transfers not supported")
+        }
+    }
+
+    private fun validateNotTransfer(transaction: Transaction) {
+        if (transaction.transferId != null) {
+            throw ValidationException("Transfers cannot be updated — delete and recreate instead")
         }
     }
 

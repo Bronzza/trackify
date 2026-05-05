@@ -9,6 +9,8 @@ import com.bananaleaf.childcare.trackify.model.entity.OrganizationRole
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.model.enums.GoalStatus
 import com.bananaleaf.childcare.trackify.model.enums.TransactionType
+import com.bananaleaf.childcare.trackify.model.dto.goal.CreateGoalRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.goal.UpdateGoalRequestDTO
 import com.bananaleaf.childcare.trackify.repository.GoalRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
@@ -29,15 +31,17 @@ class GoalService(
 
     fun createGoal(
         orgId: Long,
-        name: String,
-        targetAmount: BigDecimal,
-        targetDate: LocalDate?,
+        request: CreateGoalRequestDTO,
         currentUser: User
     ): Goal {
         requireMembership(orgId, currentUser)
-        if (goalRepository.existsByOrganizationIdAndName(orgId, name)) {
-            throw ConflictException("Goal with this name already exists")
-        }
+
+        val name = request.name
+        val targetAmount = request.targetAmount
+        val targetDate = request.targetDate
+
+        validateGoalNameUnique(orgId, name)
+
         val org = organizationRepository.findById(orgId)
             .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
         val now = LocalDateTime.now()
@@ -67,17 +71,20 @@ class GoalService(
     fun updateGoal(
         orgId: Long,
         id: Long,
-        name: String?,
-        targetAmount: BigDecimal?,
-        targetDate: LocalDate?,
+        request: UpdateGoalRequestDTO,
         currentUser: User
     ): Goal {
         organizationSecurityService.requireRole(orgId, currentUser.id!!, OrganizationRole.ADMIN)
+
+        val name = request.name
+        val targetAmount = request.targetAmount
+        val targetDate = request.targetDate
+
         val goal = goalRepository.findByOrganizationIdAndId(orgId, id)
             .orElseThrow { NotFoundException("Goal not found") }
-        if (name != null && name != goal.name && goalRepository.existsByOrganizationIdAndName(orgId, name)) {
-            throw ConflictException("Goal with this name already exists")
-        }
+
+        validateGoalNameChangeConflict(orgId, name, goal.name)
+
         name?.let { goal.name = it }
         targetAmount?.let { goal.targetAmount = it }
         targetDate?.let { goal.targetDate = it }
@@ -106,6 +113,18 @@ class GoalService(
     fun findByOrgAndId(orgId: Long, goalId: Long): Goal {
         return goalRepository.findByOrganizationIdAndId(orgId, goalId)
             .orElseThrow { NotFoundException("Goal not found in organization") }
+    }
+
+    private fun validateGoalNameUnique(orgId: Long, name: String) {
+        if (goalRepository.existsByOrganizationIdAndName(orgId, name)) {
+            throw ConflictException("Goal with this name already exists")
+        }
+    }
+
+    private fun validateGoalNameChangeConflict(orgId: Long, newName: String?, currentName: String) {
+        if (newName != null && newName != currentName && goalRepository.existsByOrganizationIdAndName(orgId, newName)) {
+            throw ConflictException("Goal with this name already exists")
+        }
     }
 
     private fun requireMembership(orgId: Long, currentUser: User) {

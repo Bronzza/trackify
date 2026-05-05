@@ -1,6 +1,9 @@
 package com.bananaleaf.childcare.trackify.service
 
 import com.bananaleaf.childcare.trackify.exception.ValidationException
+import com.bananaleaf.childcare.trackify.model.dto.transaction.CreateTransactionRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.transaction.CreateTransferRequestDTO
+import com.bananaleaf.childcare.trackify.model.dto.transaction.UpdateTransactionRequestDTO
 import com.bananaleaf.childcare.trackify.model.entity.Account
 import com.bananaleaf.childcare.trackify.model.entity.Category
 import com.bananaleaf.childcare.trackify.model.entity.Organization
@@ -91,8 +94,9 @@ class TransactionServiceTest {
         whenever(categoryRepository.findByOrganizationIdAndId(10L, 20L)).thenReturn(Optional.of(category))
 
         transactionService.createTransaction(
-            10L, 100L, TransactionType.INCOME, BigDecimal("200.00"),
-            20L, today, null, null, null, null, null, user
+            10L,
+            CreateTransactionRequestDTO(100L, TransactionType.INCOME, BigDecimal("200.00"), 20L, today, null, null, null),
+            user
         )
 
         val captor = argumentCaptor<Account>()
@@ -108,8 +112,9 @@ class TransactionServiceTest {
         whenever(categoryRepository.findByOrganizationIdAndId(10L, 21L)).thenReturn(Optional.of(expenseCategory))
 
         transactionService.createTransaction(
-            10L, 100L, TransactionType.EXPENSE, BigDecimal("300.00"),
-            21L, today, null, null, null, null, null, user
+            10L,
+            CreateTransactionRequestDTO(100L, TransactionType.EXPENSE, BigDecimal("300.00"), 21L, today, null, null, null),
+            user
         )
 
         val captor = argumentCaptor<Account>()
@@ -137,7 +142,9 @@ class TransactionServiceTest {
 
         // Change EXPENSE from 100 to 150: reverse +100 → 1000, apply -150 → 850
         transactionService.updateTransaction(
-            10L, 1L, BigDecimal("150.00"), null, null, null, null, null, null, user
+            10L, 1L,
+            UpdateTransactionRequestDTO(BigDecimal("150.00"), null, null, null, null),
+            user
         )
 
         val captor = argumentCaptor<Account>()
@@ -181,7 +188,11 @@ class TransactionServiceTest {
         whenever(transactionRepository.findByIdAndAccountOrganizationId(5L, 10L)).thenReturn(Optional.of(transferTx))
 
         assertThrows<ValidationException> {
-            transactionService.updateTransaction(10L, 5L, BigDecimal("100.00"), null, null, null, null, null, null, user)
+            transactionService.updateTransaction(
+                10L, 5L,
+                UpdateTransactionRequestDTO(BigDecimal("100.00"), null, null, null, null),
+                user
+            )
         }
     }
 
@@ -192,8 +203,9 @@ class TransactionServiceTest {
 
         assertThrows<ValidationException> {
             transactionService.createTransaction(
-                10L, 100L, TransactionType.INCOME, BigDecimal("100.00"),
-                null, today, null, null, null, null, null, user
+                10L,
+                CreateTransactionRequestDTO(100L, TransactionType.INCOME, BigDecimal("100.00"), null, today, null, null, null),
+                user
             )
         }
     }
@@ -205,8 +217,9 @@ class TransactionServiceTest {
 
         assertThrows<ValidationException> {
             transactionService.createTransaction(
-                10L, 100L, TransactionType.TRANSFER_OUT, BigDecimal("100.00"),
-                20L, today, null, null, null, null, null, user
+                10L,
+                CreateTransactionRequestDTO(100L, TransactionType.TRANSFER_OUT, BigDecimal("100.00"), 20L, today, null, null, null),
+                user
             )
         }
     }
@@ -227,7 +240,9 @@ class TransactionServiceTest {
         whenever(transactionRepository.save(any<Transaction>())).thenAnswer { invoc -> invoc.getArgument<Transaction>(0) }
 
         val (outTx, inTx) = transactionService.createTransfer(
-            10L, 100L, 200L, BigDecimal("150.00"), today, null, user
+            10L,
+            CreateTransferRequestDTO(100L, 200L, BigDecimal("150.00"), today, null),
+            user
         )
 
         assertThat(outTx.type).isEqualTo(TransactionType.TRANSFER_OUT)
@@ -249,7 +264,11 @@ class TransactionServiceTest {
         whenever(accountRepository.save(any<Account>())).thenAnswer { invoc -> invoc.getArgument<Account>(0) }
         whenever(transactionRepository.save(any<Transaction>())).thenAnswer { invoc -> invoc.getArgument<Transaction>(0) }
 
-        transactionService.createTransfer(10L, 100L, 200L, BigDecimal("150.00"), today, null, user)
+        transactionService.createTransfer(
+            10L,
+            CreateTransferRequestDTO(100L, 200L, BigDecimal("150.00"), today, null),
+            user
+        )
 
         @Suppress("UNCHECKED_CAST")
         val captor = ArgumentCaptor.forClass(Account::class.java)
@@ -317,7 +336,11 @@ class TransactionServiceTest {
         whenever(accountRepository.findByIdWithLockAndOrgId(200L, 10L)).thenReturn(Optional.of(eurAccount))
 
         assertThrows<ValidationException> {
-            transactionService.createTransfer(10L, 100L, 200L, BigDecimal("100.00"), today, null, user)
+            transactionService.createTransfer(
+                10L,
+                CreateTransferRequestDTO(100L, 200L, BigDecimal("100.00"), today, null),
+                user
+            )
         }
     }
 
@@ -337,8 +360,9 @@ class TransactionServiceTest {
             .thenReturn(Optional.of(existingTx))
 
         val result = transactionService.createTransaction(
-            10L, 100L, TransactionType.INCOME, BigDecimal("100.00"),
-            20L, today, null, null, "key-123", null, null, user
+            10L,
+            CreateTransactionRequestDTO(100L, TransactionType.INCOME, BigDecimal("100.00"), 20L, today, null, null, "key-123"),
+            user
         )
 
         assertThat(result.id).isEqualTo(99L)
@@ -366,8 +390,9 @@ class TransactionServiceTest {
         whenever(transactionRepository.save(any<Transaction>())).thenAnswer { invoc -> invoc.getArgument<Transaction>(0) }
 
         transactionService.createTransaction(
-            99L, 300L, TransactionType.INCOME, BigDecimal("100.00"),
-            30L, today, null, null, "key-xyz", null, null, user
+            99L,
+            CreateTransactionRequestDTO(300L, TransactionType.INCOME, BigDecimal("100.00"), 30L, today, null, null, "key-xyz"),
+            user
         )
 
         verify(transactionRepository).save(any())
@@ -381,8 +406,9 @@ class TransactionServiceTest {
         whenever(categoryRepository.findByOrganizationIdAndId(10L, 20L)).thenReturn(Optional.of(category))
 
         transactionService.createTransaction(
-            10L, 100L, TransactionType.INCOME, BigDecimal("100.00"),
-            20L, today, null, null, null, null, null, user
+            10L,
+            CreateTransactionRequestDTO(100L, TransactionType.INCOME, BigDecimal("100.00"), 20L, today, null, null, null),
+            user
         )
 
         verify(transactionRepository, never()).findByOrganizationIdAndIdempotencyKey(any(), any())

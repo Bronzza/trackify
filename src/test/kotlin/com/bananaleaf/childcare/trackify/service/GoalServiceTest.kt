@@ -1,13 +1,13 @@
 package com.bananaleaf.childcare.trackify.service
 
 import com.bananaleaf.childcare.trackify.exception.ConflictException
+import com.bananaleaf.childcare.trackify.model.dto.goal.CreateGoalRequestDTO
 import com.bananaleaf.childcare.trackify.model.entity.Goal
 import com.bananaleaf.childcare.trackify.model.entity.Organization
 import com.bananaleaf.childcare.trackify.model.entity.User
 import com.bananaleaf.childcare.trackify.model.enums.AuthProvider
 import com.bananaleaf.childcare.trackify.model.enums.GoalStatus
 import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
-import com.bananaleaf.childcare.trackify.model.enums.TransactionType
 import com.bananaleaf.childcare.trackify.repository.GoalRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
@@ -61,7 +61,7 @@ class GoalServiceTest {
         whenever(goalRepository.existsByOrganizationIdAndName(10L, "Vacation Fund")).thenReturn(true)
 
         assertThrows<ConflictException> {
-            goalService.createGoal(10L, "Vacation Fund", BigDecimal("1000.00"), null, user)
+            goalService.createGoal(10L, CreateGoalRequestDTO("Vacation Fund", BigDecimal("1000.00")), user)
         }
     }
 
@@ -72,7 +72,11 @@ class GoalServiceTest {
         whenever(organizationRepository.findById(10L)).thenReturn(Optional.of(org))
         whenever(goalRepository.save(any<Goal>())).thenAnswer { it.arguments[0] as Goal }
 
-        val result = goalService.createGoal(10L, "Vacation Fund", BigDecimal("1000.00"), today.plusMonths(6), user)
+        val result = goalService.createGoal(
+            10L,
+            CreateGoalRequestDTO("Vacation Fund", BigDecimal("1000.00"), today.plusMonths(6)),
+            user
+        )
 
         assertThat(result.name).isEqualTo("Vacation Fund")
         assertThat(result.targetAmount).isEqualByComparingTo(BigDecimal("1000.00"))
@@ -82,7 +86,6 @@ class GoalServiceTest {
 
     @Test
     fun `computeCurrentSavedAmount_shouldReturnSumFromRepository`() {
-        val incomeTypes = listOf(TransactionType.INCOME, TransactionType.TRANSFER_IN)
         whenever(transactionRepository.sumAmountByGoalIdAndTypes(eq(1L), any())).thenReturn(BigDecimal("350.00"))
 
         val result = goalService.computeCurrentSavedAmount(1L)

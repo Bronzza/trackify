@@ -1,0 +1,26 @@
+1. Controller → Service input handling
+    Controllers must pass the entire DTO object to the service layer without unpacking fields.
+2. Service layer changes
+    Service methods must accept DTO objects instead of multiple parameters.
+    Inside the service, unpack DTO fields into local variables if needed.
+    Do NOT pass DTOs further down to DAO/repository layer.
+3. DAO / Repository layer
+    DAO/repository methods should continue to accept primitive or explicit parameters only (no DTOs).
+4. Validation refactoring
+    All validation logic in services (e.g., checks that throw exceptions) must be extracted into separate private methods.
+    This applies regardless of complexity:
+        Even a single if check should be moved into a dedicated private validation method.
+    Validation methods should:
+        Have clear, intention-revealing names (e.g., validateEmailFormat, validateUserExists)
+    Throw the same exceptions as before (no behavior change)
+5. General constraints
+    Do NOT change business logic or behavior.
+    Do NOT modify DAO logic except method signatures if required.
+    Keep code clean and readable (follow existing style, naming, and conventions).
+    Avoid introducing unnecessary abstractions.
+6. Expected outcome
+    Controllers become thinner (no manual field extraction).
+    Services have cleaner method signatures (single DTO argument).
+    Validation logic is consistently structured and easy to read/test.
+
+Refactor all relevant classes accordingly (including tests), verify by tests run.
