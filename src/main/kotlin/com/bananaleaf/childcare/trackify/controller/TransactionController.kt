@@ -117,7 +117,8 @@ class TransactionController(
         return ResponseEntity.ok(
             transactionService.updateTransaction(
                 org.id!!, id, request.amount, request.categoryId,
-                request.transactionDate, request.description, request.tagIds, user
+                request.transactionDate, request.description, request.tagIds,
+                request.budgetId, request.goalId, user
             ).toResponseDTO()
         )
     }

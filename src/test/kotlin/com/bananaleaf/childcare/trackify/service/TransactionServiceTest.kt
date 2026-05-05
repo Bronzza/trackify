@@ -12,7 +12,9 @@ import com.bananaleaf.childcare.trackify.model.enums.CategoryType
 import com.bananaleaf.childcare.trackify.model.enums.OrganizationType
 import com.bananaleaf.childcare.trackify.model.enums.TransactionType
 import com.bananaleaf.childcare.trackify.repository.AccountRepository
+import com.bananaleaf.childcare.trackify.repository.BudgetRepository
 import com.bananaleaf.childcare.trackify.repository.CategoryRepository
+import com.bananaleaf.childcare.trackify.repository.GoalRepository
 import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
 import com.bananaleaf.childcare.trackify.repository.TagRepository
 import com.bananaleaf.childcare.trackify.repository.TransactionRepository
@@ -42,6 +44,8 @@ class TransactionServiceTest {
     @Mock lateinit var accountRepository: AccountRepository
     @Mock lateinit var categoryRepository: CategoryRepository
     @Mock lateinit var tagRepository: TagRepository
+    @Mock lateinit var budgetRepository: BudgetRepository
+    @Mock lateinit var goalRepository: GoalRepository
     @Mock lateinit var organizationUserMappingRepository: OrganizationUserMappingRepository
 
     @InjectMocks lateinit var transactionService: TransactionService
@@ -88,7 +92,7 @@ class TransactionServiceTest {
 
         transactionService.createTransaction(
             10L, 100L, TransactionType.INCOME, BigDecimal("200.00"),
-            20L, today, null, null, null, user
+            20L, today, null, null, null, null, null, user
         )
 
         val captor = argumentCaptor<Account>()
@@ -105,7 +109,7 @@ class TransactionServiceTest {
 
         transactionService.createTransaction(
             10L, 100L, TransactionType.EXPENSE, BigDecimal("300.00"),
-            21L, today, null, null, null, user
+            21L, today, null, null, null, null, null, user
         )
 
         val captor = argumentCaptor<Account>()
@@ -133,7 +137,7 @@ class TransactionServiceTest {
 
         // Change EXPENSE from 100 to 150: reverse +100 → 1000, apply -150 → 850
         transactionService.updateTransaction(
-            10L, 1L, BigDecimal("150.00"), null, null, null, null, user
+            10L, 1L, BigDecimal("150.00"), null, null, null, null, null, null, user
         )
 
         val captor = argumentCaptor<Account>()
@@ -177,7 +181,7 @@ class TransactionServiceTest {
         whenever(transactionRepository.findByIdAndAccountOrganizationId(5L, 10L)).thenReturn(Optional.of(transferTx))
 
         assertThrows<ValidationException> {
-            transactionService.updateTransaction(10L, 5L, BigDecimal("100.00"), null, null, null, null, user)
+            transactionService.updateTransaction(10L, 5L, BigDecimal("100.00"), null, null, null, null, null, null, user)
         }
     }
 
@@ -189,7 +193,7 @@ class TransactionServiceTest {
         assertThrows<ValidationException> {
             transactionService.createTransaction(
                 10L, 100L, TransactionType.INCOME, BigDecimal("100.00"),
-                null, today, null, null, null, user
+                null, today, null, null, null, null, null, user
             )
         }
     }
@@ -202,7 +206,7 @@ class TransactionServiceTest {
         assertThrows<ValidationException> {
             transactionService.createTransaction(
                 10L, 100L, TransactionType.TRANSFER_OUT, BigDecimal("100.00"),
-                20L, today, null, null, null, user
+                20L, today, null, null, null, null, null, user
             )
         }
     }
@@ -334,7 +338,7 @@ class TransactionServiceTest {
 
         val result = transactionService.createTransaction(
             10L, 100L, TransactionType.INCOME, BigDecimal("100.00"),
-            20L, today, null, null, "key-123", user
+            20L, today, null, null, "key-123", null, null, user
         )
 
         assertThat(result.id).isEqualTo(99L)
@@ -363,7 +367,7 @@ class TransactionServiceTest {
 
         transactionService.createTransaction(
             99L, 300L, TransactionType.INCOME, BigDecimal("100.00"),
-            30L, today, null, null, "key-xyz", user
+            30L, today, null, null, "key-xyz", null, null, user
         )
 
         verify(transactionRepository).save(any())
@@ -378,7 +382,7 @@ class TransactionServiceTest {
 
         transactionService.createTransaction(
             10L, 100L, TransactionType.INCOME, BigDecimal("100.00"),
-            20L, today, null, null, null, user
+            20L, today, null, null, null, null, null, user
         )
 
         verify(transactionRepository, never()).findByOrganizationIdAndIdempotencyKey(any(), any())

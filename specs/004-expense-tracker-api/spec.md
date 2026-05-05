@@ -97,15 +97,15 @@ A user sets a spending budget for a category over a time period and a savings go
 
 **Why this priority**: Adds proactive financial management on top of passive tracking.
 
-**Independent Test**: Can be fully tested by creating a budget with two categories, recording EXPENSE transactions in one of those categories, manually linking an additional transaction, and verifying `currentSpending` equals the correct sum without double-counting. Goal progress is tested by linking INCOME transactions and verifying the computed `currentSavedAmount` and status.
+**Independent Test**: Can be fully tested by creating a budget with two categories, recording EXPENSE transactions in those categories, and verifying `currentSpending` equals the correct sum without double-counting. Goal progress is tested by creating INCOME transactions with `goalId` set, then verifying the computed `currentSavedAmount` and status.
 
 **Acceptance Scenarios**:
 
-1. **Given** a user, **When** they create a budget with one or more categories and a spending limit, **Then** the budget is saved and `currentSpending` is computed dynamically from EXPENSE transactions in those categories plus any manually linked transactions.
-2. **Given** a user, **When** they create a savings goal (target amount, deadline), **Then** the goal is saved and progress is trackable by manually linking INCOME transactions.
-3. **Given** a budget with transactions, **When** the sum of qualifying EXPENSE transactions exceeds the limit, **Then** the client can determine the overage by comparing `currentSpending` to `limitAmount` in the response.
-4. **Given** a goal with linked INCOME transactions totalling at or above the target, **When** the goal is retrieved, **Then** its status is `ACHIEVED`; if the deadline has passed without reaching the target, its status is `EXPIRED`; otherwise `ACTIVE`.
-5. **Given** a goal link request with an EXPENSE transaction, **When** the user attempts to link it, **Then** the system rejects the request with a validation error.
+1. **Given** a user, **When** they create a budget with one or more categories and a spending limit, **Then** the budget is saved and `currentSpending` is computed dynamically from EXPENSE transactions whose category is in the budget's category set, plus any EXPENSE transactions directly assigned to the budget via `budgetId` on the transaction.
+2. **Given** a user, **When** they create a savings goal (target amount, deadline), **Then** the goal is saved and progress is trackable by recording INCOME or TRANSFER_IN transactions with `goalId` set to this goal's ID.
+3. **Given** a budget with transactions, **When** the sum of qualifying EXPENSE transactions exceeds the spending limit, **Then** the client can determine the overage by comparing `currentSpending` to `budgetAmount` in the response.
+4. **Given** a goal with INCOME/TRANSFER_IN transactions assigned to it totalling at or above the target, **When** the goal is retrieved, **Then** its status is `ACHIEVED`; if the deadline has passed without reaching the target, its status is `EXPIRED`; otherwise `ACTIVE`.
+5. **Given** a transaction create or update request where `goalId` is set and the transaction type is EXPENSE, **When** the request is submitted, **Then** the system rejects it with a validation error — only INCOME and TRANSFER_IN transactions may be assigned to a goal; similarly, only EXPENSE transactions may be assigned to a budget via `budgetId`.
 
 ---
 
@@ -184,11 +184,9 @@ A user requests a financial summary report for a given period (e.g., monthly, ye
 - **Transaction**: A financial event (expense or income); has amount, type, date, category, optional tags, and account
 - **Category**: A classification for transactions (e.g., Groceries, Salary); scoped to an organization
 - **Tag**: A flexible label for transactions; scoped to an organization
-- **Budget**: A spending limit for one or more categories over a time period; current spending is computed dynamically from EXPENSE transactions in linked categories plus any manually linked transactions (duplicates excluded); no stored spending field
+- **Budget**: A spending limit for one or more categories over a time period; `budgetAmount` is the limit; current spending is computed dynamically from EXPENSE transactions whose category matches a linked category, plus EXPENSE transactions directly assigned via the `budget_id` FK on Transaction (duplicates excluded via DISTINCT); no stored spending field
 - **BudgetCategoryMapping**: Associates a budget with a category; a budget may have multiple such mappings
-- **BudgetTransactionMapping**: Manually links a specific transaction to a budget for spending inclusion
-- **Goal**: A savings target with an amount and deadline; progress is computed dynamically from manually linked INCOME transactions only; status is one of ACTIVE, ACHIEVED, or EXPIRED
-- **GoalTransactionMapping**: Manually links an INCOME transaction to a goal for progress tracking
+- **Goal**: A savings target with an amount and deadline; progress (`currentSavedAmount`) is computed dynamically from INCOME and TRANSFER_IN transactions whose `goal_id` FK references this goal; status is one of ACTIVE, ACHIEVED, or EXPIRED — never stored
 
 ## Success Criteria *(mandatory)*
 

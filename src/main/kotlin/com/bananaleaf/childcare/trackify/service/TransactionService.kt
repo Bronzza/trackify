@@ -209,6 +209,8 @@ class TransactionService(
         newTransactionDate: LocalDate?,
         newDescription: String?,
         newTagIds: List<Long>?,
+        newBudgetId: Long?,
+        newGoalId: Long?,
         currentUser: User
     ): Transaction {
         requireMembership(orgId, currentUser)
@@ -238,6 +240,8 @@ class TransactionService(
         if (newTransactionDate != null) transaction.transactionDate = newTransactionDate
         if (newDescription != null) transaction.description = newDescription
         if (newTagIds != null) transaction.tags = resolveTags(orgId, newTagIds).toMutableSet()
+        if (newBudgetId != null) transaction.budget = resolveBudget(orgId, newBudgetId, transaction.type)
+        if (newGoalId != null) transaction.goal = resolveGoal(orgId, newGoalId, transaction.type)
         transaction.updatedBy = currentUser
         transaction.updatedAt = LocalDateTime.now()
 

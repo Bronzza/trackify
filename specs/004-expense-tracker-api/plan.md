@@ -82,9 +82,7 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   │   ├── TransactionTagMapping.kt ← new (or handled via @ManyToMany on Transaction)
 │   │   ├── Budget.kt                ← new
 │   │   ├── BudgetCategoryMapping.kt ← new (budget_id, category_id)
-│   │   ├── BudgetTransactionMapping.kt ← new (budget_id, transaction_id)
-│   │   ├── Goal.kt                  ← new
-│   │   └── GoalTransactionMapping.kt ← new (goal_id, transaction_id)
+│   │   └── Goal.kt                  ← new
 │   └── enums/
 │       ├── AuthProvider.kt          ← exists
 │       ├── OrganizationRole.kt      ← exists
@@ -104,9 +102,7 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   ├── TransactionRepository.kt     ← new
 │   ├── BudgetRepository.kt          ← new
 │   ├── BudgetCategoryMappingRepository.kt ← new
-│   ├── BudgetTransactionMappingRepository.kt ← new
 │   ├── GoalRepository.kt            ← new
-│   └── GoalTransactionMappingRepository.kt ← new
 ├── service/
 │   ├── OrganizationService.kt       ← exists; expand with member management
 │   ├── InvitationService.kt         ← new
@@ -124,15 +120,17 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │       └── JwtUtil.kt               ← exists; externalize secret key
 └── mybatis/
     └── mapper/
-        ├── ReportMapper.kt          ← new (MyBatis @Mapper interface)
-        └── BudgetMapper.kt          ← new (MyBatis @Mapper interface for budget spending)
+        └── ReportMapper.kt          ← new (MyBatis @Mapper interface)
+
+src/main/kotlin/mybatismappers/      ← top-level package required by @MapperScan
+    └── BudgetDaoMapper.kt           ← MyBatis @Mapper interface for budget spending
 
 src/main/resources/
 ├── db/migration/
 │   └── V1__Initial_Schema.sql       ← all schema definitions; never modify
 └── mybatismappers/
     ├── ReportMapper.xml             ← new (aggregation SQL)
-    └── BudgetMapper.xml             ← new (budget spending computation SQL)
+    └── BudgetDaoMapper.xml          ← budget spending computation SQL
 ```
 
 ---
@@ -248,32 +246,31 @@ src/main/resources/
 **Goal**: Proactive financial management (User Story 6).
 
 **New components**:
-- `Budget` entity + `BudgetRepository`; no stored `current_spending` — always computed dynamically
+- `Budget` entity + `BudgetRepository`; no stored `current_spending` — always computed dynamically; `budgetAmount` is the spending limit field
 - `BudgetCategoryMapping` entity + `BudgetCategoryMappingRepository` — links budgets to multiple categories
-- `BudgetTransactionMapping` entity + `BudgetTransactionMappingRepository` — manually linked transactions
 - `BudgetService`:
-  - `createBudget` / `updateBudget` — accepts a list of category IDs
+  - `createBudget` / `updateBudget` — accepts a list of category IDs; enforces org-scoped name uniqueness
   - `listBudgets` / `getBudget` / `deleteBudget`
   - `addCategoryToBudget` / `removeCategoryFromBudget`
-  - `linkTransactionToBudget` / `unlinkTransactionFromBudget`
-  - `computeCurrentSpending(budgetId)` — delegates to `BudgetMapper`; returns sum of EXPENSE transactions in the budget's date range, unioning category-based and manually linked transactions with DISTINCT to avoid double-counting
-- `BudgetMapper` (MyBatis) + `BudgetMapper.xml`:
-  - `selectBudgetSpending(budgetId, startDate, endDate)` — SUMs EXPENSE transactions filtered by date range; UNION of (transactions whose category is in BudgetCategoryMapping) and (transactions in BudgetTransactionMapping), wrapped in DISTINCT to prevent double-counting
-- `BudgetController` — CRUD + category/transaction link endpoints
-- `Goal` entity + `GoalRepository`; no stored `current_saved_amount` — always computed from linked transactions
-- `GoalTransactionMapping` entity + `GoalTransactionMappingRepository` — manually linked transactions (INCOME only)
+  - `computeCurrentSpending(budgetId, startDate, endDate)` — delegates to `BudgetDaoMapper`; returns sum of EXPENSE transactions in the date range, unioning category-matched and `budget_id`-FK-assigned transactions with DISTINCT to avoid double-counting
+  - `toResponse(budget)` — encapsulates spending + categoryIds lookup into a single call for controllers
+  - `findByOrgAndId(orgId, budgetId)` — org-scoped lookup used by `TransactionService`
+- `BudgetDaoMapper` (MyBatis `@Mapper` interface at `src/main/kotlin/mybatismappers/BudgetDaoMapper.kt`) + `src/main/resources/mybatismappers/BudgetDaoMapper.xml`:
+  - `selectBudgetSpending(budgetId, startDate, endDate)` — SUMs EXPENSE transactions; UNION of (transactions whose `category_id` is in `BudgetCategoryMapping` for this budget) and (transactions where `budget_id = #{budgetId}`), wrapped in DISTINCT subquery to prevent double-counting
+- `BudgetController` — CRUD + category management endpoints; budget/transaction assignment is handled via `budgetId` field on Transaction create/update
+- `Goal` entity + `GoalRepository`; no stored `current_saved_amount` — always computed from JPQL query on Transaction
 - `GoalService`:
   - `createGoal` / `updateGoal` / `listGoals` / `getGoal` / `deleteGoal`
-  - `linkTransactionToGoal` / `unlinkTransactionFromGoal` — validates transaction type is INCOME before linking; throws `ValidationException` otherwise
-  - `computeCurrentSavedAmount(goalId)` — SUM of linked INCOME transactions
-  - `computeGoalStatus(goal)` — returns `ACTIVE`, `ACHIEVED` (savedAmount >= targetAmount), or `EXPIRED` (targetDate < now and not achieved)
-- `GoalController` — CRUD + transaction link endpoints
+  - `computeCurrentSavedAmount(goalId)` — JPQL `SUM(t.amount)` on Transaction where `goal.id = goalId` and type IN (INCOME, TRANSFER_IN)
+  - `computeGoalStatus(goal, savedAmount)` — pure function; returns `ACTIVE`, `ACHIEVED` (savedAmount >= targetAmount), or `EXPIRED` (targetDate < now and not achieved)
+- `GoalController` — CRUD endpoints; goal/transaction assignment is handled via `goalId` field on Transaction create/update
 
 **Constraints**:
-- Only EXPENSE transactions count toward budget spending
-- Only INCOME transactions may be linked to goals
-- Budget spending must avoid double-counting when a transaction matches both a category mapping and a manual mapping (use DISTINCT in MyBatis query)
-- No automatic linking — all budget/goal associations are explicit user actions
+- Budget/goal assignment is done via `budgetId`/`goalId` fields on Transaction create or update — there are no separate link/unlink endpoints
+- Only EXPENSE transactions may reference a budget (`budgetId`); validated in `TransactionService.resolveBudget`
+- Only INCOME or TRANSFER_IN transactions may reference a goal (`goalId`); validated in `TransactionService.resolveGoal`
+- Budget spending avoids double-counting: `BudgetDaoMapper` UNION query wraps both category-matched and direct-FK transactions in a DISTINCT subquery before summing
+- Linking a transaction to an expired budget or a past-deadline goal is rejected with `ValidationException`
 
 ---
 
@@ -289,8 +286,8 @@ src/main/resources/
 - `selectCategoryBreakdown(orgId, startDate, endDate)` — GROUP BY category_id SUM(amount) WHERE type IN (INCOME, EXPENSE)
 - `selectTotals(orgId, startDate, endDate)` — total income, total expense
 
-**Budget MyBatis queries** (in `BudgetMapper.xml`):
-- `selectBudgetSpending(budgetId, startDate, endDate)` — UNION of category-linked and manually-linked EXPENSE transactions, wrapped with DISTINCT; returns single SUM(amount)
+**Budget MyBatis queries** (in `BudgetDaoMapper.xml`):
+- `selectBudgetSpending(budgetId, startDate, endDate)` — UNION of category-matched and `budget_id`-FK EXPENSE transactions, wrapped with DISTINCT; returns single SUM(amount)
 
 ---
 

@@ -56,7 +56,7 @@ class TransactionServiceConcurrencyTest : AbstractIntegrationTest() {
                     startLatch.await()
                     transactionService.createTransaction(
                         orgId, account.id!!, TransactionType.EXPENSE, BigDecimal("100.00"),
-                        expenseCategory.id!!, LocalDate.now(), "Concurrency test", null, null, user
+                        expenseCategory.id!!, LocalDate.now(), "Concurrency test", null, null, null, null, user
                     )
                 } catch (e: Throwable) {
                     errors.add(e)

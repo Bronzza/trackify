@@ -8,5 +8,7 @@ data class UpdateTransactionRequestDTO(
     val categoryId: Long?,
     val transactionDate: LocalDate?,
     val description: String?,
-    val tagIds: List<Long>?
+    val tagIds: List<Long>?,
+    val budgetId: Long? = null,
+    val goalId: Long? = null
 )

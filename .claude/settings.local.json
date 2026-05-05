@@ -30,7 +30,8 @@
       "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && pwsh .specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks 2>&1)",
       "PowerShell(Select-String -Path \"C:\\\\Projects\\\\trackify\\\\src\\\\main\\\\resources\\\\db\\\\migration\\\\V1__Initial_Schema.sql\" -Pattern \"Budget|Goal|budget|goal\" | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line\\)\" })",
       "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && ./gradlew compileKotlin 2>&1 | Select-String -Pattern \"error|warning|BUILD|FAILURE|SUCCESS\" | ForEach-Object { $_.Line })",
-      "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && ./gradlew compileKotlin 2>&1 | Select-String -Pattern \"error|BUILD|FAILURE|SUCCESS\" | ForEach-Object { $_.Line })"
+      "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && ./gradlew compileKotlin 2>&1 | Select-String -Pattern \"error|BUILD|FAILURE|SUCCESS\" | ForEach-Object { $_.Line })",
+      "PowerShell(& \".specify/scripts/powershell/check-prerequisites.ps1\" -Json -RequireTasks -IncludeTasks 2>&1)"
     ]
   },
   "outputStyle": "Explanatory",
