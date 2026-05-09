@@ -1,7 +1,7 @@
 # Tasks: Expense Tracker API Backend
 
 **Input**: Design documents from `/specs/004-expense-tracker-api/`  
-**Scope**: Phases 1–7 of the implementation plan (Accounts implemented within Phase 6; Phase 8 Reports deferred to a separate task file)  
+**Scope**: Phases 1–8 of the implementation plan (Accounts implemented within Phase 6)  
 **Prerequisites**: plan.md ✅ · spec.md ✅ · research.md ✅ · data-model.md ✅ · contracts/ ✅
 
 ---
@@ -331,6 +331,52 @@ The API contract defines 5 endpoints at `/api/scheduled-transactions` (POST, GET
 
 ---
 
+## Phase 8: Financial Reports
+
+**User Story**: US7 — Financial Reports (Priority: P7)  
+**Goal**: Three reusable reporting endpoints — aggregated summaries, time-series trends, and budget progress — backed by MyBatis queries; all post-processing in the service layer.
+
+**Independent Test**: Seed EXPENSE transactions in 3 categories → `GET /api/reports/aggregated?groupBy=CATEGORY&startDate=...&endDate=...` → verify group amounts match seeded totals and percentages sum to 100 → `GET /api/reports/trend?interval=MONTH&metrics=INCOME,EXPENSE` → verify two series with correct monthly totals and zero-filled months → seed budget + transactions → `GET /api/reports/budgets` → verify `progressPercentage` and `isOverBudget` match manually calculated values.
+
+### Group A — can start in parallel after Phase 7 completes
+
+- [ ] T064 [P] Create four report enums in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/enums/`: `GroupByType.kt` (CATEGORY, TYPE, NONE), `TrendInterval.kt` (DAY, WEEK, MONTH), `TrendMetric.kt` (INCOME, EXPENSE, BALANCE), `ComparisonPeriod.kt` (PREVIOUS_PERIOD, PREVIOUS_YEAR, CUSTOM).
+
+- [ ] T065 [P] Create `ReportMapper.kt` in `src/main/kotlin/mybatismappers/` — annotate with `@Mapper`; declare two methods: `selectAggregatedData(@Param("orgId") orgId: Long, @Param("startDate") startDate: LocalDate, @Param("endDate") endDate: LocalDate, @Param("groupBy") groupBy: String, @Param("transactionType") transactionType: String?, @Param("accountIds") accountIds: List<Long>?, @Param("categoryIds") categoryIds: List<Long>?): List<AggregatedDataRow>`; `selectTrendSeries(@Param("orgId") orgId: Long, @Param("startDate") startDate: LocalDate, @Param("endDate") endDate: LocalDate, @Param("interval") interval: String, @Param("transactionTypes") transactionTypes: List<String>, @Param("categoryId") categoryId: Long?): List<TrendPointRow>`. Define result row data classes in the same file: `AggregatedDataRow(label: String, groupId: Long?, total: BigDecimal, count: Long)` — the `label` field holds the category name, transaction type string, or "Total" depending on groupBy mode; `TrendPointRow(period: LocalDate, total: BigDecimal)`. Follows the `BudgetDaoMapper` package convention. Depends on T064.
+
+- [ ] T066 Create all report DTOs in `src/main/kotlin/com/bananaleaf/childcare/trackify/model/dto/report/`: `DateRangeDTO` (startDate, endDate), `ComparisonValuesDTO` (currentAmount, comparedAmount, deltaAmount, changePercentage: Double?), `ReportDataPointDTO` (label: String, value: BigDecimal, comparisonValue: BigDecimal?, delta: BigDecimal?) — standardized chart-friendly DTO reused by both aggregated and trend responses so frontend chart components render any report type without custom mapping, `AggregatedReportRequestDTO` (`@NotNull startDate/endDate`, `groupBy: GroupByType = CATEGORY`, `transactionType: String = "ALL"`, `topN: Int? @Min(1) @Max(50)`, `categoryIds: List<Long> = []`, `accountIds: List<Long> = []`, `compareWith: ComparisonPeriod?`, `comparePeriodStart/End: LocalDate?`), `AggregatedGroupDTO` (groupKey: String, groupId: Long?, amount: BigDecimal, percentage: Double, transactionCount: Int, isOther: Boolean, chartPoint: ReportDataPointDTO), `AggregatedReportResponseDTO` (organizationId, dateRange: DateRangeDTO, totalIncome, totalExpenses, netBalance, groups: List<AggregatedGroupDTO>, totalsComparison: ComparisonValuesDTO?), `TrendReportRequestDTO` (`@NotNull startDate/endDate`, `@NotNull interval: TrendInterval`, `@NotEmpty @Size(max=3) metrics: List<TrendMetric>`, `categoryId: Long?`, `compareWith: ComparisonPeriod?`, `comparePeriodStart/End: LocalDate?`), `TrendPointDTO` (date: LocalDate, amount: BigDecimal, chartPoint: ReportDataPointDTO), `TrendSeriesDTO` (metric: TrendMetric, points: List<TrendPointDTO>), `TrendReportResponseDTO` (organizationId, dateRange, interval, series: List<TrendSeriesDTO>, comparisonSeries: List<TrendSeriesDTO>?), `BudgetProgressDTO` (budgetId, budgetName, budgetAmount, spentAmount, remainingAmount, progressPercentage: Double, isOverBudget: Boolean, startDate, endDate?, periodType?), `BudgetReportResponseDTO` (organizationId, budgets: List<BudgetProgressDTO>). Depends on T064.
+
+### Group B — depends on Group A
+
+- [ ] T067 Create `ReportMapper.xml` in `src/main/resources/mybatismappers/` with namespace `mybatismappers.ReportMapper`. Implement two query IDs matching the interface method names:
+  - `selectAggregatedData` — uses `<choose>/<when>/<otherwise>` on `#{groupBy}` to vary SELECT and GROUP BY: when `groupBy='CATEGORY'` → `SELECT c.name AS label, c.category_id AS groupId, SUM(t.amount) AS total, COUNT(t.transaction_id) AS count FROM Transaction t JOIN Category c ON t.category_id = c.category_id GROUP BY c.category_id, c.name`; when `groupBy='TYPE'` → `SELECT t.transaction_type AS label, NULL AS groupId, SUM(t.amount) AS total, COUNT(*) AS count GROUP BY t.transaction_type`; otherwise (`NONE`) → `SELECT 'Total' AS label, NULL AS groupId, SUM(t.amount) AS total, COUNT(*) AS count`. All branches include: `AND t.organization_id = #{orgId}`, `AND t.transaction_date BETWEEN #{startDate} AND #{endDate}`, `AND t.transaction_type NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')`, optional `<if test="transactionType != null">AND t.transaction_type = #{transactionType}</if>`, optional `<foreach>` blocks for accountIds and categoryIds.
+  - `selectTrendSeries` — use `DATE_FORMAT(t.transaction_date, '%Y-%m-%d')` for DAY, `DATE_FORMAT(t.transaction_date, '%Y-%m-01')` for MONTH, `DATE_FORMAT(t.transaction_date, '%x-%v-1')` for WEEK; GROUP BY period string; include `AND t.transaction_type NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')` and optional `categoryId` filter; filter by `transactionTypes` list via `<foreach>`.
+  Both queries include `AND t.organization_id = #{orgId}` and `AND t.transaction_date BETWEEN #{startDate} AND #{endDate}`. Use `<if test="... != null and ....size() > 0"><foreach ...></if>` for all list params to avoid empty-IN errors. Depends on T065.
+
+- [ ] T068 [P] Check `V1__Initial_Schema.sql` for composite reporting indexes. If any of `idx_tx_org_date` on `(organization_id, transaction_date)`, `idx_tx_org_cat_date` on `(organization_id, category_id, transaction_date)`, or `idx_tx_org_type_date` on `(organization_id, transaction_type, transaction_date)` are absent, create `src/main/resources/db/migration/V{N}__Add_Reporting_Indexes.sql` with the missing `CREATE INDEX` statements on the `Transaction` table. Skip file creation if all three already exist in V1.
+
+### Group C — depends on Group B
+
+- [ ] T069 Create `ReportService.kt` in `src/main/kotlin/com/bananaleaf/childcare/trackify/service/ReportService.kt` — inject `reportMapper: ReportMapper`, `budgetRepository: BudgetRepository`, `budgetDaoMapper: BudgetDaoMapper`, `orgUserMappingRepository: OrganizationUserMappingRepository`; private `requireMembership(orgId, user)` throws `AuthorizationException` if not a member. Implement three methods:
+  - `getAggregatedReport(orgId, request, currentUser)` — validate `startDate <= endDate`; call `reportMapper.selectAggregatedData(orgId, startDate, endDate, groupBy.name, transactionType, accountIds, categoryIds)` — passing `groupBy.name` ("CATEGORY", "TYPE", or "NONE") as the SQL branching parameter; sort returned `AggregatedDataRow` list by total DESC; apply topN: keep first N rows, sum remaining into a synthetic `AggregatedGroupDTO(isOther=true)`; compute percentages in-memory; for `netBalance` sum all rows or call mapper again with `NONE` grouping; map each group to a `ReportDataPointDTO` for the `chartPoint` field; if `compareWith` set, resolve comparison date range (PREVIOUS_PERIOD: shift back by same duration; PREVIOUS_YEAR: subtract 1 year; CUSTOM: use `comparePeriodStart/End`) and repeat mapper call for `totalsComparison`
+  - `getTrendReport(orgId, request, currentUser)` — validate 1 ≤ metrics.size ≤ 3 (throw `ValidationException` if violated); for INCOME/EXPENSE metrics call `selectTrendSeries` with matching type list; for BALANCE call twice (INCOME and EXPENSE) and subtract per bucket in-memory; fill gaps by generating all expected date buckets for the interval and inserting `TrendPointDTO(date, BigDecimal.ZERO, chartPoint=ReportDataPointDTO(date.toString(), ZERO, null, null))` for any missing bucket; if comparison requested, repeat for comparison period as `comparisonSeries`
+  - `getBudgetReport(orgId, currentUser)` — load all budgets via `budgetRepository.findByOrganizationId(orgId)`; for each call `budgetDaoMapper.selectBudgetSpending(budget.id!!, budget.startDate, budget.endDate ?: LocalDate.now())`; compute `remainingAmount`, `progressPercentage`, `isOverBudget`
+  Depends on T066, T067.
+
+### Group D — depends on Group C
+
+- [ ] T070 Create `ReportController.kt` in `src/main/kotlin/com/bananaleaf/childcare/trackify/controller/ReportController.kt` — annotate `@RestController @RequestMapping("/api/reports")`; inject `reportService: ReportService`, `organizationContextHolder: OrganizationContextHolder`; all three endpoints resolve org via `organizationContextHolder.resolve(httpRequest, user)` and return `ResponseEntity.ok(...)`: `GET /aggregated` binds query params to `AggregatedReportRequestDTO` via `@ModelAttribute @Valid`; `GET /trend` binds to `TrendReportRequestDTO` via `@ModelAttribute @Valid`; `GET /budgets` has no request body. Depends on T069.
+
+### Group E — depends on Group D
+
+- [ ] T071 [P] Write unit tests for `ReportService` in `src/test/kotlin/com/bananaleaf/childcare/trackify/service/ReportServiceTest.kt` — mock `ReportMapper`, `BudgetRepository`, `BudgetDaoMapper`, `OrganizationUserMappingRepository`; cover: `getAggregatedReport` with `topN=2` and 4 category rows returns 2 named groups + 1 `isOther=true` group; percentages of all groups sum to 100.0; comparison `deltaAmount` = current netBalance − compared netBalance; `getTrendReport` with BALANCE metric produces points where amount = INCOME − EXPENSE for each bucket; missing bucket produces `TrendPointDTO(date, BigDecimal.ZERO)`; `metrics.size == 4` throws `ValidationException`; `getBudgetReport` where `spentAmount > budgetAmount` sets `isOverBudget=true` and correct `progressPercentage`. Depends on T069.
+
+- [ ] T072 Write integration tests for report endpoints in `src/test/kotlin/com/bananaleaf/childcare/trackify/` — extend `AbstractIntegrationTest`; seed org, account, and transactions (5 EXPENSE in 3 categories, 2 INCOME, across 3 months); assert `GET /api/reports/aggregated?groupBy=CATEGORY&startDate=...&endDate=...` group amounts match seeded values; assert `GET /api/reports/trend?interval=MONTH&metrics=INCOME,EXPENSE` returns two series with zero-filled months; assert `GET /api/reports/budgets` returns correct `progressPercentage` and `isOverBudget`; assert missing `X-Organization-Id` header → 400; non-member org → 403; `compareWith=PREVIOUS_PERIOD` → `totalsComparison` non-null with correct `deltaAmount`. Depends on T070.
+
+**Checkpoint**: Build passes (`./gradlew build`). `GET /api/reports/aggregated?groupBy=CATEGORY` returns per-category totals with percentages summing to 100. `groupBy=TYPE` returns INCOME and EXPENSE rows. `topN=2` with 4 categories returns 2 named groups + 1 "Other". `GET /api/reports/trend?interval=MONTH&metrics=INCOME,EXPENSE` returns two series with zero-filled gap months. Requesting 4 metrics returns 400. `GET /api/reports/budgets` returns `spentAmount`, `remainingAmount`, `progressPercentage` for each budget. `compareWith=PREVIOUS_PERIOD` returns `totalsComparison` with correct `deltaAmount`. Missing `X-Organization-Id` → 400; non-member org → 403.
+
+---
+
 ---
 
 ## Dependencies & Execution Order
@@ -372,6 +418,13 @@ Phase 7 (Budgets & Goals — US6)
   ├── T056, T057, T058        ← T056 after T054; T057 after T054/T056; T058 after T055
   ├── T059, T060              ← T059 after T057; T060 after T058
   └── T061, T062              ← parallel unit tests after T057/T058
+              ↓
+Phase 8 (Reports — US7)
+  ├── T064, T065, T066        ← parallel, depend on Phase 7
+  ├── T067, T068              ← parallel, depend on Group A
+  ├── T069                    ← depends on T066, T067
+  ├── T070                    ← depends on T069
+  └── T071, T072              ← parallel tests after T070
 ```
 
 ### Task-Level Dependencies
@@ -440,6 +493,15 @@ Phase 7 (Budgets & Goals — US6)
 | T060 | T058 | T059 |
 | T061 | T057 | T062 |
 | T062 | T058 | T061 |
+| T064 | Phase 7 complete | T065, T066 |
+| T065 | T064 | T064, T066 |
+| T066 | T064 | T064, T065 |
+| T067 | T065 | T068 |
+| T068 | T064 | T067 |
+| T069 | T066, T067 | — |
+| T070 | T069 | — |
+| T071 | T069 | T072 |
+| T072 | T070 | T071 |
 
 ---
 
@@ -590,6 +652,28 @@ T059: BudgetController                   T060: GoalController
 T061: BudgetService unit tests           T062: GoalService unit tests
 ```
 
+### Phase 8 — Group A (launch together after Phase 7)
+
+```
+Task T064: Create report enums (GroupByType, TrendInterval, TrendMetric, ComparisonPeriod)
+Task T065: Create ReportMapper.kt interface + result row data classes   ← parallel with T064/T066
+Task T066: Create all report DTOs in model/dto/report/                  ← parallel with T064/T065
+```
+
+### Phase 8 — Group B and beyond (mostly sequential)
+
+```
+T067: ReportMapper.xml (SQL for all 4 queries)   ← after T065
+T068: Verify/add reporting indexes migration     ← parallel with T067
+  ↓
+T069: ReportService (topN, gap-fill, comparison logic in-memory)
+  ↓
+T070: ReportController (3 GET endpoints)
+  ↓
+T071: ReportService unit tests   ← parallel with T072
+T072: Integration tests          ← parallel with T071
+```
+
 ---
 
 ## Implementation Strategy
@@ -607,7 +691,8 @@ T061: BudgetService unit tests           T062: GoalService unit tests
 3. Phase 3 complete → invitation flow live; Phase 5 complete → category/tag management live
 4. Phase 6 complete → core value proposition delivered: users can record, update, and delete financial transactions with live account balance tracking
 5. Phase 7 complete → proactive financial management: budgets with dynamic multi-category spending and goals with computed progress
-6. Each phase adds one independently testable capability without breaking previous phases
+6. Phase 8 complete → reporting layer: aggregated summaries, time-series trends, and budget-progress endpoints with optional period comparison
+7. Each phase adds one independently testable capability without breaking previous phases
 
 ### Parallel Team Opportunity (Phases 3 and 5)
 

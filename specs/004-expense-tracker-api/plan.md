@@ -64,12 +64,20 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   ├── TransactionController.kt     ← new
 │   ├── BudgetController.kt          ← new
 │   ├── GoalController.kt            ← new
-│   └── ReportController.kt          ← new
+│   └── ReportController.kt          ← new (Phase 8)
 ├── exception/
 │   ├── ApplicationException.kt      ← new (sealed class)
 │   └── GlobalExceptionHandler.kt    ← new (@RestControllerAdvice)
 ├── model/
-│   ├── dto/                         ← expand with DTOs per domain
+│   ├── dto/
+│   │   ├── report/                  ← new (Phase 8)
+│   │   │   ├── DateRangeDTO.kt
+│   │   │   ├── ComparisonRequestDTO.kt
+│   │   │   ├── AggregatedReportRequestDTO.kt
+│   │   │   ├── AggregatedReportResponseDTO.kt
+│   │   │   ├── TrendReportRequestDTO.kt
+│   │   │   └── TrendReportResponseDTO.kt
+│   │   └── [other dto subdirs per domain]
 │   ├── entity/
 │   │   ├── User.kt                  ← exists
 │   │   ├── Organization.kt          ← exists; add `type` field (V2 migration)
@@ -79,9 +87,8 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   │   ├── Category.kt              ← new
 │   │   ├── Tag.kt                   ← new
 │   │   ├── Transaction.kt           ← new
-│   │   ├── TransactionTagMapping.kt ← new (or handled via @ManyToMany on Transaction)
 │   │   ├── Budget.kt                ← new
-│   │   ├── BudgetCategoryMapping.kt ← new (budget_id, category_id)
+│   │   ├── BudgetCategoryMapping.kt ← new
 │   │   └── Goal.kt                  ← new
 │   └── enums/
 │       ├── AuthProvider.kt          ← exists
@@ -90,7 +97,11 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │       ├── InvitationStatus.kt      ← new
 │       ├── TransactionType.kt       ← new
 │       ├── CategoryType.kt          ← new
-│       └── BudgetPeriodType.kt      ← new
+│       ├── BudgetPeriodType.kt      ← new
+│       ├── GroupByType.kt           ← new (Phase 8)
+│       ├── TrendInterval.kt         ← new (Phase 8)
+│       ├── TrendMetric.kt           ← new (Phase 8)
+│       └── ComparisonPeriod.kt      ← new (Phase 8)
 ├── repository/
 │   ├── UserRepository.kt            ← exists
 │   ├── OrganizationRepository.kt    ← exists; add findByIdAndMember query
@@ -102,7 +113,7 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   ├── TransactionRepository.kt     ← new
 │   ├── BudgetRepository.kt          ← new
 │   ├── BudgetCategoryMappingRepository.kt ← new
-│   ├── GoalRepository.kt            ← new
+│   └── GoalRepository.kt            ← new
 ├── service/
 │   ├── OrganizationService.kt       ← exists; expand with member management
 │   ├── InvitationService.kt         ← new
@@ -112,7 +123,7 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   ├── TransactionService.kt        ← new
 │   ├── BudgetService.kt             ← new
 │   ├── GoalService.kt               ← new
-│   ├── ReportService.kt             ← new
+│   ├── ReportService.kt             ← new (Phase 8)
 │   ├── OrganizationSecurityService.kt ← new (role validation helper)
 │   ├── JpaUserDetailsService.kt     ← exists
 │   └── utils/
@@ -120,17 +131,19 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │       └── JwtUtil.kt               ← exists; externalize secret key
 └── mybatis/
     └── mapper/
-        └── ReportMapper.kt          ← new (MyBatis @Mapper interface)
+        └── ReportMapper.kt          ← new (MyBatis @Mapper interface — Phase 8)
 
 src/main/kotlin/mybatismappers/      ← top-level package required by @MapperScan
-    └── BudgetDaoMapper.kt           ← MyBatis @Mapper interface for budget spending
+    ├── BudgetDaoMapper.kt           ← exists
+    └── ReportMapper.kt              ← new (Phase 8)
 
 src/main/resources/
 ├── db/migration/
-│   └── V1__Initial_Schema.sql       ← all schema definitions; never modify
+│   ├── V1__Initial_Schema.sql       ← all schema definitions; never modify
+│   └── V{N}__Add_Reporting_Indexes.sql ← new (Phase 8; only if indexes missing)
 └── mybatismappers/
-    ├── ReportMapper.xml             ← new (aggregation SQL)
-    └── BudgetDaoMapper.xml          ← budget spending computation SQL
+    ├── BudgetDaoMapper.xml          ← exists
+    └── ReportMapper.xml             ← new (Phase 8)
 ```
 
 ---
@@ -275,19 +288,40 @@ src/main/resources/
 ---
 
 ### Phase 8: Financial Reports
-**Goal**: Aggregated financial summaries (User Story 7).
+**Goal**: Reusable, extensible reporting system with three generic endpoints that frontend predefined views compose by calling with different parameter combinations (User Story 7).
 
 **New components**:
-- `ReportMapper` (MyBatis `@Mapper` interface) + `ReportMapper.xml` (SQL)
-- `ReportService` — `getSummaryReport(orgId, startDate, endDate)`; delegates aggregation to MyBatis
-- `ReportController` — `GET /api/reports/summary`
+- `ReportMapper` (MyBatis `@Mapper` interface at `src/main/kotlin/mybatismappers/ReportMapper.kt`) + `src/main/resources/mybatismappers/ReportMapper.xml`:
+  - `selectAggregatedData` — single dynamic query using `<choose>/<when>/<otherwise>` to vary the GROUP BY based on a `groupBy` parameter (CATEGORY, TYPE, or NONE); returns `AggregatedDataRow(label, groupId?, total, count)` for all three modes; TRANSFER_OUT and TRANSFER_IN excluded from all aggregation by default
+  - `selectTrendSeries` — time-bucketed aggregation by DAY/WEEK/MONTH interval; TRANSFER types excluded; gaps filled in service layer
+- `ReportService` — `getAggregatedReport`, `getTrendReport`, `getBudgetReport`; all post-processing (topN + "Other" bucket, gap-filling, percentages, comparison deltas) in-memory; budget report reuses `BudgetDaoMapper.selectBudgetSpending` unchanged
+- `ReportController` — three GET endpoints at `/api/reports/aggregated`, `/api/reports/trend`, `/api/reports/budgets`
+- Four new enums in `model/enums/`: `GroupByType` (CATEGORY, TYPE, NONE), `TrendInterval` (DAY, WEEK, MONTH), `TrendMetric` (INCOME, EXPENSE, BALANCE), `ComparisonPeriod` (PREVIOUS_PERIOD, PREVIOUS_YEAR, CUSTOM)
+- Report DTOs in `model/dto/report/`: aggregated request/response, trend request/response, budget progress response; `ReportDataPointDTO(label, value, comparisonValue, delta)` as a standardized chart-friendly projection used by both aggregated and trend responses so frontend chart components can render any report type without custom mapping
 
-**MyBatis queries needed**:
-- `selectCategoryBreakdown(orgId, startDate, endDate)` — GROUP BY category_id SUM(amount) WHERE type IN (INCOME, EXPENSE)
-- `selectTotals(orgId, startDate, endDate)` — total income, total expense
+**Report types**:
 
-**Budget MyBatis queries** (in `BudgetDaoMapper.xml`):
-- `selectBudgetSpending(budgetId, startDate, endDate)` — UNION of category-matched and `budget_id`-FK EXPENSE transactions, wrapped with DISTINCT; returns single SUM(amount)
+| Report | Endpoint | Key params |
+|---|---|---|
+| Aggregated | `GET /api/reports/aggregated` | `groupBy` (CATEGORY\|TYPE\|NONE), optional `topN` (excess collapsed into "Other"), optional `categoryIds`/`accountIds` filters |
+| Trend | `GET /api/reports/trend` | `interval` (DAY\|WEEK\|MONTH), `metrics` (1–3 of INCOME\|EXPENSE\|BALANCE), optional `categoryId` |
+| Budget Progress | `GET /api/reports/budgets` | none; all org budgets with spent/remaining/progress % |
+
+**Comparison support**: All endpoints optionally accept `compareWith` (PREVIOUS_PERIOD | PREVIOUS_YEAR | CUSTOM), returning current values, compared values, delta, and percentage change in the same response.
+
+**Access control**: All endpoints require org membership via `OrganizationContextHolder`; no elevated role required.
+
+**Constraints**:
+- All in-memory post-processing (topN bucketing, gap-filling, comparison math) in `ReportService`, not SQL — keeps mapper queries generic and reusable across both the primary period and any comparison period
+- TRANSFER_OUT and TRANSFER_IN are excluded from all report totals by default; `selectAggregatedData` and `selectTrendSeries` both include `AND t.transaction_type NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')` unconditionally
+- MyBatis queries follow the same `mybatismappers` package convention as `BudgetDaoMapper`; use `<if>/<foreach>` for optional list filters to avoid empty-IN errors
+- Verify/add composite indexes on `Transaction(organization_id, transaction_date)`, `(organization_id, category_id, transaction_date)`, `(organization_id, transaction_type, transaction_date)` before writing queries
+
+**Extensibility**:
+- Calendar heatmap: add `selectDailyActivityCount` to `ReportMapper` + `GET /api/reports/heatmap`; no schema changes needed
+- Subcategory drill-down: add `parentCategoryId` param to `selectAggregatedData`; add `SUBCATEGORY` to `GroupByType`
+- Tag aggregation: add `selectAggregatedByTag` to `ReportMapper`; add `TAG` to `GroupByType`
+- `AggregatedGroupDTO.groupId` already included — enables client drill-down to the transaction list without server changes
 
 ---
 
@@ -327,6 +361,7 @@ All request DTOs use `@NotBlank`, `@NotNull`, `@Positive`, `@Email` annotations.
 - `TransactionService` — verify balance delta logic for each transaction type
 - `BudgetService` — verify multi-category aggregation; verify EXPENSE-only enforcement; verify no double-counting when a transaction appears in both category and manual mappings
 - `GoalService` — verify ACTIVE/ACHIEVED/EXPIRED status logic; verify INCOME-only validation when linking transactions; verify computed progress matches linked transaction sum
+- `ReportService` — verify topN + "Other" bucket; verify percentages; verify BALANCE = INCOME − EXPENSE per bucket; verify gap-filling; verify comparison delta; verify metrics size guard
 
 **Integration tests** (`@SpringBootTest` + test MySQL or H2 for schema compatibility):
 - Full auth flow: register → login → access protected endpoint
@@ -335,6 +370,7 @@ All request DTOs use `@NotBlank`, `@NotNull`, `@Positive`, `@Email` annotations.
 - Report aggregation matches manual calculation
 - Budget: create with multiple categories → link transactions → verify spending computation; verify EXPENSE-only and no double-counting
 - Goal: create → link INCOME transactions → verify computed progress and status; verify INCOME-only guard rejects EXPENSE transactions
+- Reports: seed transactions → verify aggregated, trend, and budget-progress responses; verify comparison period
 
 **Test utilities**:
 - `TestSecurityHelper` — creates `CustomUserDetails` for injection in `@WithUserDetails` or manual SecurityContext setup
@@ -345,9 +381,12 @@ All request DTOs use `@NotBlank`, `@NotNull`, `@Positive`, `@Email` annotations.
 ## Verification Checklist
 
 1. `./gradlew build` passes (compilation + unit tests)
-2. Start app with local MySQL: `./gradlew bootRun` — Flyway V2/V3 apply cleanly
+2. Start app with local MySQL: `./gradlew bootRun` — Flyway V2/V3/V{N} apply cleanly
 3. Auth flow: `POST /api/auth/register` creates user + personal org; `POST /api/auth/login` returns token
 4. Org-scoped request without header: `GET /api/accounts` (no header) → 400
 5. Non-member access: `GET /api/organizations/{other-org-id}` → 403
 6. Transaction + balance: create EXPENSE → verify account balance decremented
-7. Report: create transactions → `GET /api/reports/summary?startDate=...&endDate=...` → correct totals
+7. Aggregated report: create transactions → `GET /api/reports/aggregated?groupBy=CATEGORY&startDate=...&endDate=...` → correct category totals
+8. Trend report: `GET /api/reports/trend?interval=MONTH&metrics=INCOME,EXPENSE` → two series with monthly buckets
+9. Budget report: `GET /api/reports/budgets` → each budget shows spentAmount, remainingAmount, progressPercentage
+10. Comparison: `GET /api/reports/aggregated?compareWith=PREVIOUS_PERIOD&...` → response includes totalsComparison with deltaAmount

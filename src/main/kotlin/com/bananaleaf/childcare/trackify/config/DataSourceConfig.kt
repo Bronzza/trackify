@@ -63,8 +63,7 @@ class DataSourceConfig(
      * SqlSessionFactory for MyBatis (XML mappers).
      */
     @Bean
-    @Qualifier("mybatisSessionFactory")
-    fun sqlSessionFactory(dataSource: DataSource): SqlSessionFactory {
+    fun mybatisSessionFactory(dataSource: DataSource): SqlSessionFactory {
         val sessionFactory = SqlSessionFactoryBean()
         sessionFactory.setDataSource(dataSource)
 
