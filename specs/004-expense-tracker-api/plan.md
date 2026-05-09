@@ -129,10 +129,6 @@ src/main/kotlin/com/bananaleaf/childcare/trackify/
 │   └── utils/
 │       ├── JwtAuthenticationFilter.kt ← exists
 │       └── JwtUtil.kt               ← exists; externalize secret key
-└── mybatis/
-    └── mapper/
-        └── ReportMapper.kt          ← new (MyBatis @Mapper interface — Phase 8)
-
 src/main/kotlin/mybatismappers/      ← top-level package required by @MapperScan
     ├── BudgetDaoMapper.kt           ← exists
     └── ReportMapper.kt              ← new (Phase 8)
@@ -204,6 +200,7 @@ src/main/resources/
 
 ### Phase 4: Accounts
 **Goal**: Account CRUD scoped to organization (prerequisite for transactions).
+**Note**: Phase 4 has no standalone tasks section in tasks.md — Account tasks (T034, T039, T041) are grouped inside Phase 6 (Transactions) because accounts are tightly coupled to the transaction balance-delta logic and both share the same dependency chain.
 
 **New components**:
 - `Account` entity + `AccountRepository`
@@ -296,16 +293,16 @@ src/main/resources/
   - `selectTrendSeries` — time-bucketed aggregation by DAY/WEEK/MONTH interval; TRANSFER types excluded; gaps filled in service layer
 - `ReportService` — `getAggregatedReport`, `getTrendReport`, `getBudgetReport`; all post-processing (topN + "Other" bucket, gap-filling, percentages, comparison deltas) in-memory; budget report reuses `BudgetDaoMapper.selectBudgetSpending` unchanged
 - `ReportController` — three GET endpoints at `/api/reports/aggregated`, `/api/reports/trend`, `/api/reports/budgets`
-- Four new enums in `model/enums/`: `GroupByType` (CATEGORY, TYPE, NONE), `TrendInterval` (DAY, WEEK, MONTH), `TrendMetric` (INCOME, EXPENSE, BALANCE), `ComparisonPeriod` (PREVIOUS_PERIOD, PREVIOUS_YEAR, CUSTOM)
-- Report DTOs in `model/dto/report/`: aggregated request/response, trend request/response, budget progress response; `ReportDataPointDTO(label, value, comparisonValue, delta)` as a standardized chart-friendly projection used by both aggregated and trend responses so frontend chart components can render any report type without custom mapping
+- Five new enums in `model/enums/`: `GroupByType` (CATEGORY, TYPE, NONE), `TrendInterval` (DAY, WEEK, MONTH), `TrendMetric` (INCOME, EXPENSE, BALANCE), `ComparisonPeriod` (PREVIOUS_PERIOD, PREVIOUS_YEAR, CUSTOM), `ReportTransactionType` (INCOME, EXPENSE, ALL) — separate from `TransactionType` because reports need an ALL sentinel that the domain enum lacks
+- Report DTOs in `model/dto/report/`: aggregated request/response, trend request/response, budget progress response; `ReportDataPointDTO(label, value, comparisonValue, delta)` as a standardized chart-friendly projection embedded as a `chartPoint` field inside both `AggregatedGroupDTO` and `TrendPointDTO` so frontend chart components can render any report type without custom per-type mapping
 
 **Report types**:
 
 | Report | Endpoint | Key params |
 |---|---|---|
-| Aggregated | `GET /api/reports/aggregated` | `groupBy` (CATEGORY\|TYPE\|NONE), optional `topN` (excess collapsed into "Other"), optional `categoryIds`/`accountIds` filters |
+| Aggregated | `GET /api/reports/aggregated` | `groupBy` (CATEGORY\|TYPE\|NONE), `transactionType` (INCOME\|EXPENSE\|ALL), optional `topN` (excess collapsed into "Other"), optional `categoryIds`/`accountIds`/`tagIds` filters |
 | Trend | `GET /api/reports/trend` | `interval` (DAY\|WEEK\|MONTH), `metrics` (1–3 of INCOME\|EXPENSE\|BALANCE), optional `categoryId` |
-| Budget Progress | `GET /api/reports/budgets` | none; all org budgets with spent/remaining/progress % |
+| Budget Progress | `GET /api/reports/budgets` | optional `budgetIds`/`categoryIds` filters; returns all org budgets (or filtered subset) with spent/remaining/progress % |
 
 **Comparison support**: All endpoints optionally accept `compareWith` (PREVIOUS_PERIOD | PREVIOUS_YEAR | CUSTOM), returning current values, compared values, delta, and percentage change in the same response.
 
@@ -313,7 +310,10 @@ src/main/resources/
 
 **Constraints**:
 - All in-memory post-processing (topN bucketing, gap-filling, comparison math) in `ReportService`, not SQL — keeps mapper queries generic and reusable across both the primary period and any comparison period
+- `transactionType` filter in aggregated requests uses `ReportTransactionType` enum (INCOME, EXPENSE, ALL); ALL omits the type filter clause; the domain `TransactionType` enum is not used here because it lacks an ALL sentinel
 - TRANSFER_OUT and TRANSFER_IN are excluded from all report totals by default; `selectAggregatedData` and `selectTrendSeries` both include `AND t.transaction_type NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')` unconditionally
+- `tagIds` filtering uses an EXISTS subquery (`AND EXISTS (SELECT 1 FROM TransactionTagMapping ttm WHERE ttm.transaction_id = t.transaction_id AND ttm.tag_id IN (...))`) to avoid row multiplication from multi-tag transactions
+- `organization_id` filter is mandatory on every reporting query — enforced at the SQL level, not relied on by any outer service guard
 - MyBatis queries follow the same `mybatismappers` package convention as `BudgetDaoMapper`; use `<if>/<foreach>` for optional list filters to avoid empty-IN errors
 - Verify/add composite indexes on `Transaction(organization_id, transaction_date)`, `(organization_id, category_id, transaction_date)`, `(organization_id, transaction_type, transaction_date)` before writing queries
 
