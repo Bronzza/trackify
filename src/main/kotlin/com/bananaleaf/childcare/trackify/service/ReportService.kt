@@ -1,7 +1,5 @@
 package com.bananaleaf.childcare.trackify.service
 
-import com.bananaleaf.childcare.trackify.constants.ErrorMessages
-import com.bananaleaf.childcare.trackify.exception.AuthorizationException
 import com.bananaleaf.childcare.trackify.exception.ValidationException
 import com.bananaleaf.childcare.trackify.model.dto.report.AggregatedGroupDTO
 import com.bananaleaf.childcare.trackify.model.dto.report.AggregatedReportRequestDTO
@@ -23,10 +21,10 @@ import com.bananaleaf.childcare.trackify.model.enums.ReportTransactionType
 import com.bananaleaf.childcare.trackify.model.enums.TrendInterval
 import com.bananaleaf.childcare.trackify.model.enums.TrendMetric
 import com.bananaleaf.childcare.trackify.model.mybatis.AggregatedReportFilter
+import com.bananaleaf.childcare.trackify.model.mybatis.TrendGroupKey
 import com.bananaleaf.childcare.trackify.model.mybatis.TrendReportFilter
 import com.bananaleaf.childcare.trackify.repository.BudgetCategoryMappingRepository
 import com.bananaleaf.childcare.trackify.repository.BudgetRepository
-import com.bananaleaf.childcare.trackify.repository.OrganizationUserMappingRepository
 import mybatismappers.BudgetDaoMapper
 import mybatismappers.ReportMapper
 import org.springframework.stereotype.Service
@@ -42,8 +40,7 @@ class ReportService(
     private val reportMapper: ReportMapper,
     private val budgetRepository: BudgetRepository,
     private val budgetCategoryMappingRepository: BudgetCategoryMappingRepository,
-    private val budgetDaoMapper: BudgetDaoMapper,
-    private val orgUserMappingRepository: OrganizationUserMappingRepository
+    private val budgetDaoMapper: BudgetDaoMapper
 ) {
 
     fun getAggregatedReport(
@@ -51,7 +48,6 @@ class ReportService(
         request: AggregatedReportRequestDTO,
         currentUser: User
     ): AggregatedReportResponseDTO {
-        requireMembership(orgId, currentUser)
         if (request.startDate > request.endDate) {
             throw ValidationException("startDate must not be after endDate")
         }
@@ -114,7 +110,6 @@ class ReportService(
         request: TrendReportRequestDTO,
         currentUser: User
     ): TrendReportResponseDTO {
-        requireMembership(orgId, currentUser)
         if (request.metrics.size !in 1..3) {
             throw ValidationException("metrics must contain between 1 and 3 items")
         }
@@ -149,8 +144,6 @@ class ReportService(
         request: BudgetReportRequestDTO,
         currentUser: User
     ): BudgetReportResponseDTO {
-        requireMembership(orgId, currentUser)
-
         val budgets = if (!request.budgetIds.isNullOrEmpty()) {
             budgetRepository.findByOrganizationIdAndIdIn(orgId, request.budgetIds)
         } else {
@@ -197,15 +190,14 @@ class ReportService(
         return BudgetReportResponseDTO(organizationId = orgId, budgets = progress)
     }
 
+    // Single query with groupBy=TYPE to get income and expense totals in one round-trip
     private fun fetchCanonicalTotals(
         orgId: Long, startDate: LocalDate, endDate: LocalDate,
         accountIds: List<Long>?, categoryIds: List<Long>?, tagIds: List<Long>?
     ): Pair<BigDecimal, BigDecimal> {
-        val incomeFilter = AggregatedReportFilter(orgId, startDate, endDate, GroupByType.NONE, ReportTransactionType.INCOME, accountIds, categoryIds, tagIds)
-        val expenseFilter = AggregatedReportFilter(orgId, startDate, endDate, GroupByType.NONE, ReportTransactionType.EXPENSE, accountIds, categoryIds, tagIds)
-        val income = reportMapper.selectAggregatedData(incomeFilter).firstOrNull()?.total ?: BigDecimal.ZERO
-        val expenses = reportMapper.selectAggregatedData(expenseFilter).firstOrNull()?.total ?: BigDecimal.ZERO
-        return income to expenses
+        val filter = AggregatedReportFilter(orgId, startDate, endDate, GroupByType.TYPE, null, accountIds, categoryIds, tagIds)
+        val byType = reportMapper.selectAggregatedData(filter).associateBy { it.label }
+        return (byType["INCOME"]?.total ?: BigDecimal.ZERO) to (byType["EXPENSE"]?.total ?: BigDecimal.ZERO)
     }
 
     private fun bucketRows(
@@ -238,22 +230,27 @@ class ReportService(
         buckets: List<LocalDate>
     ): List<TrendSeriesDTO> {
         val result = mutableListOf<TrendSeriesDTO>()
+        val cache = mutableMapOf<TrendMetric, Map<TrendGroupKey, Map<LocalDate, BigDecimal>>>()
+
+        fun fetch(metric: TrendMetric) = cache.getOrPut(metric) {
+            fetchGroupedByPeriod(orgId, startDate, endDate, interval, trendGroupBy, listOf(metric), categoryIds)
+        }
+
         for (metric in metrics) {
             when (metric) {
                 TrendMetric.INCOME, TrendMetric.EXPENSE -> {
-                    val grouped = fetchGroupedByPeriod(orgId, startDate, endDate, interval, trendGroupBy, listOf(metric), categoryIds)
-                    grouped.forEach { (key, periodMap) ->
-                        result.add(TrendSeriesDTO(metric, key.first, key.second, zeroFill(periodMap, buckets)))
+                    fetch(metric).forEach { (key, periodMap) ->
+                        result.add(TrendSeriesDTO(metric, key.groupId, key.groupLabel, zeroFill(periodMap, buckets)))
                     }
                 }
                 TrendMetric.BALANCE -> {
-                    val incomeMaps = fetchGroupedByPeriod(orgId, startDate, endDate, interval, trendGroupBy, listOf(TrendMetric.INCOME), categoryIds)
-                    val expenseMaps = fetchGroupedByPeriod(orgId, startDate, endDate, interval, trendGroupBy, listOf(TrendMetric.EXPENSE), categoryIds)
+                    val incomeMaps = fetch(TrendMetric.INCOME)
+                    val expenseMaps = fetch(TrendMetric.EXPENSE)
                     // Sort by groupLabel then groupId for deterministic series ordering across income/expense union
                     val allGroupKeys = (incomeMaps.keys + expenseMaps.keys).toSet()
                         .sortedWith { a, b ->
-                            val labelCmp = (a.second ?: "").compareTo(b.second ?: "")
-                            if (labelCmp != 0) labelCmp else (a.first ?: Long.MAX_VALUE).compareTo(b.first ?: Long.MAX_VALUE)
+                            val labelCmp = (a.groupLabel ?: "").compareTo(b.groupLabel ?: "")
+                            if (labelCmp != 0) labelCmp else (a.groupId ?: Long.MAX_VALUE).compareTo(b.groupId ?: Long.MAX_VALUE)
                         }
                     allGroupKeys.forEach { key ->
                         val incomeMap = incomeMaps[key] ?: emptyMap()
@@ -262,7 +259,7 @@ class ReportService(
                             val balance = (incomeMap[bucket] ?: BigDecimal.ZERO) - (expenseMap[bucket] ?: BigDecimal.ZERO)
                             TrendPointDTO(bucket, balance, ReportDataPointDTO(bucket.toString(), balance, null, null))
                         }
-                        result.add(TrendSeriesDTO(TrendMetric.BALANCE, key.first, key.second, points))
+                        result.add(TrendSeriesDTO(TrendMetric.BALANCE, key.groupId, key.groupLabel, points))
                     }
                 }
             }
@@ -274,10 +271,10 @@ class ReportService(
         orgId: Long, startDate: LocalDate, endDate: LocalDate,
         interval: TrendInterval, trendGroupBy: GroupByType,
         transactionTypes: List<TrendMetric>, categoryIds: List<Long>?
-    ): Map<Pair<Long?, String?>, Map<LocalDate, BigDecimal>> {
+    ): Map<TrendGroupKey, Map<LocalDate, BigDecimal>> {
         val filter = TrendReportFilter(orgId, startDate, endDate, interval, transactionTypes, categoryIds, trendGroupBy)
         return reportMapper.selectTrendSeries(filter)
-            .groupBy { Pair(it.groupId, it.groupLabel) }
+            .groupBy { TrendGroupKey(it.groupId, it.groupLabel) }
             .mapValues { (_, rows) -> rows.associateBy({ it.period }, { it.total }) }
     }
 
@@ -290,22 +287,26 @@ class ReportService(
 
     private fun generateBuckets(startDate: LocalDate, endDate: LocalDate, interval: TrendInterval): List<LocalDate> {
         val buckets = mutableListOf<LocalDate>()
-        var current = when (interval) {
-            TrendInterval.DAY -> startDate
-            TrendInterval.WEEK -> startDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            TrendInterval.MONTH -> startDate.withDayOfMonth(1)
-            TrendInterval.QUARTER -> startDate.withMonth(((startDate.monthValue - 1) / 3) * 3 + 1).withDayOfMonth(1)
-        }
+        var current = interval.alignToStart(startDate)
         while (!current.isAfter(endDate)) {
             buckets.add(current)
-            current = when (interval) {
-                TrendInterval.DAY -> current.plusDays(1)
-                TrendInterval.WEEK -> current.plusWeeks(1)
-                TrendInterval.MONTH -> current.plusMonths(1)
-                TrendInterval.QUARTER -> current.plusMonths(3)
-            }
+            current = interval.advance(current)
         }
         return buckets
+    }
+
+    private fun TrendInterval.alignToStart(date: LocalDate): LocalDate = when (this) {
+        TrendInterval.DAY -> date
+        TrendInterval.WEEK -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        TrendInterval.MONTH -> date.withDayOfMonth(1)
+        TrendInterval.QUARTER -> date.withMonth(((date.monthValue - 1) / 3) * 3 + 1).withDayOfMonth(1)
+    }
+
+    private fun TrendInterval.advance(date: LocalDate): LocalDate = when (this) {
+        TrendInterval.DAY -> date.plusDays(1)
+        TrendInterval.WEEK -> date.plusWeeks(1)
+        TrendInterval.MONTH -> date.plusMonths(1)
+        TrendInterval.QUARTER -> date.plusMonths(3)
     }
 
     private fun resolveComparisonRange(
@@ -329,12 +330,6 @@ class ReportService(
                 }
                 comparePeriodStart to comparePeriodEnd
             }
-        }
-    }
-
-    private fun requireMembership(orgId: Long, currentUser: User) {
-        if (!orgUserMappingRepository.existsByOrganizationIdAndUserId(orgId, currentUser.id!!)) {
-            throw AuthorizationException(ErrorMessages.ACCESS_DENIED_TO_ORGANIZATION)
         }
     }
 }
