@@ -1,0 +1,10 @@
+- TrendInteraval add one more value, quater;
+- update selectTrendSeries method, it should accept multiple categories
+- TrendPointRow should contain more filed like so:
+data class TrendPointRow(
+    val period: LocalDate,   // The truncated date (e.g., 2025-01-01)
+    val total: BigDecimal,   // SUM(amount)
+    val groupId: Long?,      // Category ID (if grouped by category)
+    val groupLabel: String?  // Category Name (if grouped by category)
+)
+- move all objects out of the mapper class, all dto/entities/enums should be located in specific folder and we don't use kotlin files, just classes and interfaces etc.

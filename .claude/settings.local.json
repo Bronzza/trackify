@@ -31,7 +31,17 @@
       "PowerShell(Select-String -Path \"C:\\\\Projects\\\\trackify\\\\src\\\\main\\\\resources\\\\db\\\\migration\\\\V1__Initial_Schema.sql\" -Pattern \"Budget|Goal|budget|goal\" | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line\\)\" })",
       "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && ./gradlew compileKotlin 2>&1 | Select-String -Pattern \"error|warning|BUILD|FAILURE|SUCCESS\" | ForEach-Object { $_.Line })",
       "PowerShell(cd \"C:\\\\Projects\\\\trackify\" && ./gradlew compileKotlin 2>&1 | Select-String -Pattern \"error|BUILD|FAILURE|SUCCESS\" | ForEach-Object { $_.Line })",
-      "PowerShell(& \".specify/scripts/powershell/check-prerequisites.ps1\" -Json -RequireTasks -IncludeTasks 2>&1)"
+      "PowerShell(& \".specify/scripts/powershell/check-prerequisites.ps1\" -Json -RequireTasks -IncludeTasks 2>&1)",
+      "Bash(Get-ChildItem *)",
+      "Bash(powershell *)",
+      "Bash(Select-Object FullName)",
+      "Bash(Sort-Object FullName)",
+      "Bash(sort -t T -k2 -n)",
+      "Bash(Get-Content -Path \"C:\\\\Projects\\\\trackify\\\\specs\\\\004-expense-tracker-api\\\\tasks.md\")",
+      "Bash(Select-String -Pattern \"^## Phase 8\" -Context 0, 500)",
+      "Bash(Select-Object -First 800)",
+      "PowerShell(Select-String -Path 'C:\\\\Projects\\\\trackify\\\\specs\\\\004-expense-tracker-api\\\\tasks.md' -Pattern '^## T06[5-9]|^## T07[0-2]' | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line\\)\" })",
+      "Bash(./gradlew compileKotlin --quiet)"
     ]
   },
   "outputStyle": "Explanatory",
