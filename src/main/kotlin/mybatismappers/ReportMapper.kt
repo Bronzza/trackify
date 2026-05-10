@@ -1,29 +1,16 @@
 package mybatismappers
 
+import com.bananaleaf.childcare.trackify.model.mybatis.AggregatedDataRow
+import com.bananaleaf.childcare.trackify.model.mybatis.AggregatedReportFilter
+import com.bananaleaf.childcare.trackify.model.mybatis.TrendPointRow
+import com.bananaleaf.childcare.trackify.model.mybatis.TrendReportFilter
 import org.apache.ibatis.annotations.Mapper
 import org.apache.ibatis.annotations.Param
-import java.time.LocalDate
 
 @Mapper
 interface ReportMapper {
 
-    fun selectAggregatedData(
-        @Param("orgId") orgId: Long,
-        @Param("startDate") startDate: LocalDate,
-        @Param("endDate") endDate: LocalDate,
-        @Param("groupBy") groupBy: String,
-        @Param("transactionType") transactionType: String?,
-        @Param("accountIds") accountIds: List<Long>?,
-        @Param("categoryIds") categoryIds: List<Long>?,
-        @Param("tagIds") tagIds: List<Long>?
-    ): List<AggregatedDataRow>
+    fun selectAggregatedData(@Param("f") filter: AggregatedReportFilter): List<AggregatedDataRow>
 
-    fun selectTrendSeries(
-        @Param("orgId") orgId: Long,
-        @Param("startDate") startDate: LocalDate,
-        @Param("endDate") endDate: LocalDate,
-        @Param("interval") interval: String,
-        @Param("transactionTypes") transactionTypes: List<String>,
-        @Param("categoryIds") categoryIds: List<Long>?
-    ): List<TrendPointRow>
+    fun selectTrendSeries(@Param("f") filter: TrendReportFilter): List<TrendPointRow>
 }

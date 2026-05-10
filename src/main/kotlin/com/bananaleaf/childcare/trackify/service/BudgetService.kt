@@ -56,9 +56,11 @@ class BudgetService(
         val org = organizationRepository.findById(orgId)
             .orElseThrow { NotFoundException(ErrorMessages.ORGANIZATION_NOT_FOUND) }
 
-        categoryIds.forEach { categoryId ->
-            categoryRepository.findByOrganizationIdAndId(orgId, categoryId)
-                .orElseThrow { NotFoundException("Category $categoryId not found in organization") }
+        val categories = categoryRepository.findByOrganizationIdAndIdIn(orgId, categoryIds)
+        if (categories.size != categoryIds.size) {
+            val found = categories.map { it.id }.toSet()
+            val missing = categoryIds.first { it !in found }
+            throw NotFoundException("Category $missing not found in organization")
         }
 
         val now = LocalDateTime.now()
@@ -75,8 +77,7 @@ class BudgetService(
             )
         )
 
-        categoryIds.forEach { categoryId ->
-            val category = categoryRepository.findByOrganizationIdAndId(orgId, categoryId).get()
+        categories.forEach { category ->
             budgetCategoryMappingRepository.save(BudgetCategoryMapping(budget = budget, category = category))
         }
 

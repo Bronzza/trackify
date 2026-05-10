@@ -1,4 +1,4 @@
-package mybatismappers
+package com.bananaleaf.childcare.trackify.model.mybatis
 
 import java.math.BigDecimal
 
