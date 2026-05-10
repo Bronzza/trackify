@@ -156,8 +156,8 @@ class BudgetService(
         budgetCategoryMappingRepository.deleteByBudgetIdAndCategoryId(budgetId, categoryId)
     }
 
-    fun computeCurrentSpending(budgetId: Long, startDate: LocalDate, endDate: LocalDate): BigDecimal {
-        return budgetDaoMapper.selectBudgetSpending(budgetId, startDate, endDate) ?: BigDecimal.ZERO
+    fun computeCurrentSpending(budgetId: Long, orgId: Long, startDate: LocalDate, endDate: LocalDate): BigDecimal {
+        return budgetDaoMapper.selectBudgetSpending(budgetId, orgId, startDate, endDate) ?: BigDecimal.ZERO
     }
 
     fun getCategoryIds(budgetId: Long): List<Long> {
@@ -165,7 +165,8 @@ class BudgetService(
     }
 
     fun toResponse(budget: Budget): com.bananaleaf.childcare.trackify.model.dto.budget.BudgetResponseDTO {
-        val spending = computeCurrentSpending(budget.id!!, budget.startDate, budget.endDate ?: LocalDate.now())
+        val orgId = budget.organization.id!!
+        val spending = computeCurrentSpending(budget.id!!, orgId, budget.startDate, budget.endDate ?: LocalDate.now())
         return budget.toResponseDTO(spending, getCategoryIds(budget.id!!))
     }
 

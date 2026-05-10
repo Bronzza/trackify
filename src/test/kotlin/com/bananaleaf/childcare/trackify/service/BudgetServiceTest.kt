@@ -54,6 +54,7 @@ class BudgetServiceTest {
         displayName = "User", role = "ROLE_USER", authProvider = AuthProvider.EMAIL)
     private val org = Organization(id = 10L, name = "Test Org", type = OrganizationType.SHARED,
         createdBy = user, updatedBy = user)
+    private val ORG_ID = org.id!!
     private val today = LocalDate.now()
 
     private fun stubMember() =
@@ -156,21 +157,21 @@ class BudgetServiceTest {
     fun `computeCurrentSpending_shouldReturnValueFromMapper_withCorrectParams`() {
         val start = LocalDate.of(2026, 1, 1)
         val end = LocalDate.of(2026, 1, 31)
-        whenever(budgetDaoMapper.selectBudgetSpending(1L, start, end)).thenReturn(BigDecimal("250.00"))
+        whenever(budgetDaoMapper.selectBudgetSpending(1L, ORG_ID, start, end)).thenReturn(BigDecimal("250.00"))
 
-        val result = budgetService.computeCurrentSpending(1L, start, end)
+        val result = budgetService.computeCurrentSpending(1L, ORG_ID, start, end)
 
         assertThat(result).isEqualByComparingTo(BigDecimal("250.00"))
-        verify(budgetDaoMapper).selectBudgetSpending(1L, start, end)
+        verify(budgetDaoMapper).selectBudgetSpending(1L, ORG_ID, start, end)
     }
 
     @Test
     fun `computeCurrentSpending_shouldReturnZero_whenMapperReturnsNull`() {
         val start = LocalDate.of(2026, 1, 1)
         val end = LocalDate.of(2026, 1, 31)
-        whenever(budgetDaoMapper.selectBudgetSpending(1L, start, end)).thenReturn(null)
+        whenever(budgetDaoMapper.selectBudgetSpending(1L, ORG_ID, start, end)).thenReturn(null)
 
-        val result = budgetService.computeCurrentSpending(1L, start, end)
+        val result = budgetService.computeCurrentSpending(1L, ORG_ID, start, end)
 
         assertThat(result).isEqualByComparingTo(BigDecimal.ZERO)
     }

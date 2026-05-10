@@ -420,26 +420,98 @@ Delete schedule
 ## Reports
 *Requires `X-Organization-Id` header.*
 
-### GET /api/reports/summary
-Query parameters: `startDate` (required), `endDate` (required)
-Optional param:
-groupBy: category | account
+### GET /api/reports/aggregated
+Query parameters:
+- `startDate` (required, LocalDate)
+- `endDate` (required, LocalDate)
+- `groupBy` (optional, default `CATEGORY`): `CATEGORY | TYPE | NONE`
+- `transactionType` (optional, default `ALL`): `INCOME | EXPENSE | ALL`
+- `topN` (optional, 1–50): return top N groups; remaining rows merged into an `isOther=true` "Other" group
+- `accountIds` (optional, comma-separated Longs)
+- `categoryIds` (optional, comma-separated Longs)
+- `tagIds` (optional, comma-separated Longs)
+- `compareWith` (optional): `PREVIOUS_PERIOD | PREVIOUS_YEAR | CUSTOM`
+- `comparePeriodStart` / `comparePeriodEnd` (required when `compareWith=CUSTOM`)
 
 **Response 200**
 ```json
 {
   "organizationId": 2,
-  "startDate": "2026-04-01",
-  "endDate": "2026-04-30",
+  "dateRange": { "startDate": "2026-04-01", "endDate": "2026-04-30" },
   "totalIncome": 3000.00,
   "totalExpenses": 1200.00,
   "netBalance": 1800.00,
-  "categoryBreakdown": [
-    { "categoryId": 3, "categoryName": "Groceries", "type": "EXPENSE", "total": 450.00 }
+  "groups": [
+    {
+      "groupKey": "Groceries", "groupId": 3, "amount": 450.00,
+      "percentage": 37.5, "transactionCount": 5, "isOther": false,
+      "chartPoint": { "label": "Groceries", "value": 450.00, "comparisonValue": null, "delta": null }
+    }
+  ],
+  "totalsComparison": {
+    "currentAmount": 1800.00, "comparedAmount": 1500.00,
+    "deltaAmount": 300.00, "changePercentage": 20.0
+  }
+}
+```
+**Errors**: 400 missing/invalid dates or startDate > endDate; 403 non-member org
+
+---
+
+### GET /api/reports/trend
+Query parameters:
+- `startDate` (required, LocalDate)
+- `endDate` (required, LocalDate)
+- `interval` (required): `DAY | WEEK | MONTH | QUARTER`
+- `metrics` (required, 1–3 items): `INCOME | EXPENSE | BALANCE`
+- `categoryId` (optional, Long): filter to one category
+- `compareWith` (optional): `PREVIOUS_PERIOD | PREVIOUS_YEAR | CUSTOM`
+- `comparePeriodStart` / `comparePeriodEnd` (required when `compareWith=CUSTOM`)
+
+**Response 200**
+```json
+{
+  "organizationId": 2,
+  "dateRange": { "startDate": "2026-01-01", "endDate": "2026-03-31" },
+  "interval": "MONTH",
+  "series": [
+    {
+      "metric": "INCOME",
+      "points": [
+        { "date": "2026-01-01", "amount": 3000.00, "chartPoint": { "label": "2026-01-01", "value": 3000.00, "comparisonValue": null, "delta": null } },
+        { "date": "2026-02-01", "amount": 0.00,    "chartPoint": { "label": "2026-02-01", "value": 0.00,    "comparisonValue": null, "delta": null } }
+      ]
+    }
+  ],
+  "comparisonSeries": null
+}
+```
+**Errors**: 400 if metrics.size < 1 or > 3; 403 non-member org
+
+---
+
+### GET /api/reports/budgets
+Query parameters:
+- `budgetIds` (optional, comma-separated Longs): filter to specific budgets; omit for all org budgets
+- `categoryIds` (optional, comma-separated Longs): filter to budgets linked to these categories
+
+**Response 200**
+```json
+{
+  "organizationId": 2,
+  "budgets": [
+    {
+      "budgetId": 1, "budgetName": "Groceries Q1",
+      "budgetAmount": 500.00, "spentAmount": 420.00,
+      "remainingAmount": 80.00, "progressPercentage": 84.0,
+      "isOverBudget": false,
+      "startDate": "2026-01-01", "endDate": "2026-03-31",
+      "periodType": "QUARTERLY"
+    }
   ]
 }
 ```
-**Errors**: 400 missing or invalid date range
+**Errors**: 403 non-member org
 
 ---
 

@@ -16,6 +16,9 @@ interface BudgetCategoryMappingRepository : JpaRepository<BudgetCategoryMapping,
     @Query("SELECT m FROM BudgetCategoryMapping m WHERE m.budget.id = :budgetId")
     fun findByBudgetId(@Param("budgetId") budgetId: Long): List<BudgetCategoryMapping>
 
+    @Query("SELECT m FROM BudgetCategoryMapping m WHERE m.budget.id IN :budgetIds")
+    fun findByBudgetIdIn(@Param("budgetIds") budgetIds: List<Long>): List<BudgetCategoryMapping>
+
     @Query("SELECT m FROM BudgetCategoryMapping m WHERE m.budget.id = :budgetId AND m.category.id = :categoryId")
     fun findByBudgetIdAndCategoryId(
         @Param("budgetId") budgetId: Long,
