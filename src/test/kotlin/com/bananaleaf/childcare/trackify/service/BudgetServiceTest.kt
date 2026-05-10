@@ -80,8 +80,7 @@ class BudgetServiceTest {
         whenever(organizationRepository.findById(10L)).thenReturn(Optional.of(org))
         val cat1 = category(1L, "Food")
         val cat2 = category(2L, "Transport")
-        whenever(categoryRepository.findByOrganizationIdAndId(10L, 1L)).thenReturn(Optional.of(cat1))
-        whenever(categoryRepository.findByOrganizationIdAndId(10L, 2L)).thenReturn(Optional.of(cat2))
+        whenever(categoryRepository.findByOrganizationIdAndIdIn(10L, listOf(1L, 2L))).thenReturn(listOf(cat1, cat2))
         whenever(budgetRepository.save(any<Budget>())).thenAnswer { it.arguments[0] as Budget }
         whenever(budgetCategoryMappingRepository.save(any<BudgetCategoryMapping>())).thenAnswer { it.arguments[0] as BudgetCategoryMapping }
 
@@ -140,7 +139,7 @@ class BudgetServiceTest {
         stubMember()
         whenever(budgetRepository.existsByOrganizationIdAndName(10L, "Budget")).thenReturn(false)
         whenever(organizationRepository.findById(10L)).thenReturn(Optional.of(org))
-        whenever(categoryRepository.findByOrganizationIdAndId(10L, 99L)).thenReturn(Optional.empty())
+        whenever(categoryRepository.findByOrganizationIdAndIdIn(10L, listOf(99L))).thenReturn(emptyList())
 
         assertThrows<NotFoundException> {
             budgetService.createBudget(

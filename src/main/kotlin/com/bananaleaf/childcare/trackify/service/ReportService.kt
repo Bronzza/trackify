@@ -236,10 +236,17 @@ class ReportService(
             fetchGroupedByPeriod(orgId, startDate, endDate, interval, trendGroupBy, listOf(metric), categoryIds)
         }
 
+        // For NONE groupBy with no DB rows, inject a sentinel key so zero-fill still produces one series
+        val noneGroupFallback: Map<TrendGroupKey, Map<LocalDate, BigDecimal>> =
+            mapOf(TrendGroupKey(null, null) to emptyMap())
+
         for (metric in metrics) {
             when (metric) {
                 TrendMetric.INCOME, TrendMetric.EXPENSE -> {
-                    fetch(metric).forEach { (key, periodMap) ->
+                    val grouped = fetch(metric).ifEmpty {
+                        if (trendGroupBy == GroupByType.NONE) noneGroupFallback else emptyMap()
+                    }
+                    grouped.forEach { (key, periodMap) ->
                         result.add(TrendSeriesDTO(metric, key.groupId, key.groupLabel, zeroFill(periodMap, buckets)))
                     }
                 }
@@ -247,12 +254,14 @@ class ReportService(
                     val incomeMaps = fetch(TrendMetric.INCOME)
                     val expenseMaps = fetch(TrendMetric.EXPENSE)
                     // Sort by groupLabel then groupId for deterministic series ordering across income/expense union
-                    val allGroupKeys = (incomeMaps.keys + expenseMaps.keys).toSet()
-                        .sortedWith { a, b ->
-                            val labelCmp = (a.groupLabel ?: "").compareTo(b.groupLabel ?: "")
-                            if (labelCmp != 0) labelCmp else (a.groupId ?: Long.MAX_VALUE).compareTo(b.groupId ?: Long.MAX_VALUE)
-                        }
-                    allGroupKeys.forEach { key ->
+                    var allGroupKeys = (incomeMaps.keys + expenseMaps.keys).toSet()
+                    if (allGroupKeys.isEmpty() && trendGroupBy == GroupByType.NONE) {
+                        allGroupKeys = setOf(TrendGroupKey(null, null))
+                    }
+                    allGroupKeys.sortedWith { a, b ->
+                        val labelCmp = (a.groupLabel ?: "").compareTo(b.groupLabel ?: "")
+                        if (labelCmp != 0) labelCmp else (a.groupId ?: Long.MAX_VALUE).compareTo(b.groupId ?: Long.MAX_VALUE)
+                    }.forEach { key ->
                         val incomeMap = incomeMaps[key] ?: emptyMap()
                         val expenseMap = expenseMaps[key] ?: emptyMap()
                         val points = buckets.map { bucket ->
