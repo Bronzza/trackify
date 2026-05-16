@@ -13,4 +13,6 @@ data class TrendReportFilter(
     val transactionTypes: List<TrendMetric>,
     val categoryIds: List<Long>?,
     val trendGroupBy: GroupByType = GroupByType.NONE
-)
+) {
+    val endDateExclusive: LocalDate get() = endDate.plusDays(1)
+}

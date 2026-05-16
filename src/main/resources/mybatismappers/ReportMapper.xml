@@ -10,7 +10,7 @@
           CATEGORY → join Category, group by category_id/name
           TYPE     → group by transaction_type
           NONE     → single total row
-        Date range uses >= / < DATE_ADD to include all DATETIME values on endDate.
+        Date range uses >= startDate and < endDateExclusive (endDate+1 day, computed in filter object).
         TRANSFER_IN and TRANSFER_OUT are always excluded.
         Optional filters: transactionType, accountIds, categoryIds, tagIds.
         tagIds uses EXISTS to avoid row multiplication when a transaction has multiple tags.
@@ -40,7 +40,7 @@
         </if>
         WHERE t.organization_id = #{f.orgId}
           AND t.transaction_date >= #{f.startDate}
-          AND t.transaction_date &lt; DATE_ADD(#{f.endDate}, INTERVAL 1 DAY)
+          AND t.transaction_date &lt; #{f.endDateExclusive}
           AND t.transaction_type NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')
         <if test="f.transactionType != null">
             AND t.transaction_type = #{f.transactionType}
@@ -89,7 +89,7 @@
           MONTH   → first day of the month via STR_TO_DATE
           QUARTER → first day of the quarter via STR_TO_DATE + CONCAT + QUARTER()
           WEEK    → Monday of the ISO week via DATE_SUB + WEEKDAY
-        Date range uses >= / < DATE_ADD to include all DATETIME values on endDate.
+        Date range uses >= startDate and < endDateExclusive (endDate+1 day, computed in filter object).
         TRANSFER_IN and TRANSFER_OUT are always excluded.
         trendGroupBy controls grouping dimension:
           NONE     → single aggregated series per query (groupId and groupLabel are NULL)
@@ -105,10 +105,10 @@
                 DATE(t.transaction_date) AS period,
             </when>
             <when test="f.interval.name() == 'MONTH'">
-                STR_TO_DATE(DATE_FORMAT(t.transaction_date, '%Y-%m-01'), '%Y-%m-%d') AS period,
+                CAST(CONCAT(YEAR(t.transaction_date), '-', LPAD(MONTH(t.transaction_date), 2, '0'), '-01') AS DATE) AS period,
             </when>
             <when test="f.interval.name() == 'QUARTER'">
-                STR_TO_DATE(CONCAT(YEAR(t.transaction_date), '-', ((QUARTER(t.transaction_date)-1)*3+1), '-01'), '%Y-%m-%d') AS period,
+                CAST(CONCAT(YEAR(t.transaction_date), '-', LPAD((QUARTER(t.transaction_date) - 1) * 3 + 1, 2, '0'), '-01') AS DATE) AS period,
             </when>
             <otherwise>
                 DATE_SUB(DATE(t.transaction_date), INTERVAL WEEKDAY(t.transaction_date) DAY) AS period,
@@ -135,7 +135,7 @@
         </if>
         WHERE t.organization_id = #{f.orgId}
           AND t.transaction_date >= #{f.startDate}
-          AND t.transaction_date &lt; DATE_ADD(#{f.endDate}, INTERVAL 1 DAY)
+          AND t.transaction_date &lt; #{f.endDateExclusive}
           AND t.transaction_type NOT IN ('TRANSFER_OUT', 'TRANSFER_IN')
         <if test="f.transactionTypes != null and f.transactionTypes.size() > 0">
             AND t.transaction_type IN

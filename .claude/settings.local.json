@@ -41,7 +41,22 @@
       "Bash(Select-String -Pattern \"^## Phase 8\" -Context 0, 500)",
       "Bash(Select-Object -First 800)",
       "PowerShell(Select-String -Path 'C:\\\\Projects\\\\trackify\\\\specs\\\\004-expense-tracker-api\\\\tasks.md' -Pattern '^## T06[5-9]|^## T07[0-2]' | ForEach-Object { \"$\\($_.LineNumber\\): $\\($_.Line\\)\" })",
-      "Bash(./gradlew compileKotlin --quiet)"
+      "Bash(./gradlew compileKotlin --quiet)",
+      "PowerShell(.\\\\.specify\\\\scripts\\\\powershell\\\\check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks)",
+      "Bash(Remove-Item \"C:\\\\Projects\\\\trackify\\\\src\\\\main\\\\kotlin\\\\mybatismappers\\\\TrendPointRow.kt\")",
+      "Bash(Remove-Item \"C:\\\\Projects\\\\trackify\\\\src\\\\main\\\\kotlin\\\\mybatismappers\\\\AggregatedDataRow.kt\")",
+      "Bash(./gradlew compileKotlin compileTestKotlin)",
+      "Bash(./gradlew compileTestKotlin)",
+      "Bash(jar -tf ~/.gradle/caches/modules-2/files-2.1/org.hibernate.orm/hibernate-core/6.6.26.Final/4a89014a34c7c46d15da49de85aa879c603c962/hibernate-core-6.6.26.Final.jar)",
+      "Bash(javap -classpath ~/.gradle/caches/modules-2/files-2.1/org.hibernate.orm/hibernate-core/6.6.26.Final/4a89014a34c7c46d15da49de85aa879c603c962/hibernate-core-6.6.26.Final.jar org.hibernate.boot.model.naming.PhysicalNamingStrategy)",
+      "Bash(xargs -I{} jar -tf {})",
+      "Bash(xargs -I{} bash -c \"jar -tf {} 2>/dev/null | grep -l SpringPhysical\")",
+      "Bash(xargs -I{} bash -c \"jar -tf {} 2>/dev/null | grep 'SpringPhysicalNamingStrategy.class' && echo {}\")",
+      "Bash(jar -tf /c/Users/Serhii/.gradle/caches/modules-2/files-2.1/org.springframework/spring-orm/6.2.10/4bf04f4693bfbb56248b0dccc7f5e0ec77f95ca6/spring-orm-6.2.10.jar)",
+      "Bash(xargs -I{} bash -c \"jar -tf {} 2>/dev/null | grep -q 'SpringPhysicalNamingStrategy' && echo {}\")",
+      "Bash(jar -tf /c/Users/Serhii/.gradle/caches/modules-2/files-2.1/org.springframework.boot/spring-boot/3.5.5/7d50b76ea4905d6c61fea5cb6556bc735c55da1/spring-boot-3.5.5.jar)",
+      "Bash(xargs -I{} bash -c 'jar -tf {} 2>/dev/null | grep SpringPhysical && echo \"in: {}\"')",
+      "Bash(Select-Object -ExpandProperty FullName)"
     ]
   },
   "outputStyle": "Explanatory",

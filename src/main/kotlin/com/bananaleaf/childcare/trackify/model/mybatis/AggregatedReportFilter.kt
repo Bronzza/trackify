@@ -13,4 +13,6 @@ data class AggregatedReportFilter(
     val accountIds: List<Long>?,
     val categoryIds: List<Long>?,
     val tagIds: List<Long>?
-)
+) {
+    val endDateExclusive: LocalDate get() = endDate.plusDays(1)
+}
